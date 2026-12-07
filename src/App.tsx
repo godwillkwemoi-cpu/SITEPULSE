@@ -1,8 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import AuthScreen from './AuthScreen'
 import DailyLog from './DailyLog'
+import ProjectDetails from './ProjectDetails'
 import Reports from './Reports'
+import { supabase } from './lib/supabase'
 import {
   Bell,
+  Building2,
   CalendarDays,
   Check,
   ChevronDown,
@@ -12,6 +16,7 @@ import {
   FileText,
   FolderOpen,
   Layers,
+  LogOut,
   MapPin,
   MoreHorizontal,
   Plus,
@@ -24,16 +29,34 @@ import {
 
 type TaskStatus = 'Planned' | 'In progress' | 'Complete' | 'Next' | 'Crew ready'
 type TaskIconName = 'shovel' | 'layers' | 'check' | 'clipboard'
-type Page = 'today' | 'projects' | 'reports' | 'daily-log'
+type Page =
+  | 'today'
+  | 'projects'
+  | 'reports'
+  | 'daily-log'
+  | 'project-details'
+  | 'account'
+
+type AuthStatus = 'checking' | 'signed-out' | 'signed-in'
+type WorkspaceStatus = 'checking' | 'setup' | 'choose' | 'ready' | 'error'
+
+type Workspace = {
+  id: string
+  name: string
+  role: string
+}
 
 type Task = {
   title: string
   detail: string
   status: TaskStatus
   icon: TaskIconName
+  projectId: string
+  projectName: string
 }
 
 type Project = {
+  id: string
   name: string
   location: string
   progress: number
@@ -48,7 +71,22 @@ type SiteUpdate = {
   text: string
   type: string
   createdAt: string
+  projectId: string
+  projectName: string
 }
+
+function legacyProjectId(name: string) {
+  return `legacy-${name.trim().toLowerCase().replace(/\s+/g, '-')}`
+}
+
+function createId() {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+const defaultProjectName = 'Riverbank Road Upgrade'
+const defaultProjectId = legacyProjectId(defaultProjectName)
 
 const taskIcons: Record<TaskIconName, LucideIcon> = {
   shovel: Shovel,
@@ -63,30 +101,39 @@ const initialTasks: Task[] = [
     detail: 'Section B · Chainage 1+200–1+400',
     status: 'In progress',
     icon: 'shovel',
+    projectId: defaultProjectId,
+    projectName: defaultProjectName,
   },
   {
     title: 'Place bedding sand',
     detail: 'Compacted bedding · 100mm',
     status: 'Next',
     icon: 'layers',
+    projectId: defaultProjectId,
+    projectName: defaultProjectName,
   },
   {
     title: 'Install 600mm culvert',
     detail: 'Culvert alignment · Grid C3',
     status: 'Crew ready',
     icon: 'check',
+    projectId: defaultProjectId,
+    projectName: defaultProjectName,
   },
   {
     title: 'Inspect traffic control',
     detail: 'East approach · Before 10:00',
     status: 'Planned',
     icon: 'clipboard',
+    projectId: defaultProjectId,
+    projectName: defaultProjectName,
   },
 ]
 
 const initialProjects: Project[] = [
   {
-    name: 'Riverbank Road Upgrade',
+    id: defaultProjectId,
+    name: defaultProjectName,
     location: 'Section B · Chainage 1+200',
     progress: 62,
     status: 'Active',
@@ -95,6 +142,7 @@ const initialProjects: Project[] = [
     crew: 8,
   },
   {
+    id: legacyProjectId('Northside Stormwater Works'),
     name: 'Northside Stormwater Works',
     location: 'North District · Zone 3',
     progress: 38,
@@ -104,6 +152,7 @@ const initialProjects: Project[] = [
     crew: 5,
   },
   {
+    id: legacyProjectId('Hillcrest Access Road'),
     name: 'Hillcrest Access Road',
     location: 'Hillcrest · Phase 1',
     progress: 84,
@@ -117,7 +166,24 @@ const initialProjects: Project[] = [
 function readProjects(): Project[] {
   try {
     const saved = localStorage.getItem('sitepulse.projects')
-    return saved ? (JSON.parse(saved) as Project[]) : initialProjects
+    if (!saved) return initialProjects
+
+    const parsed = JSON.parse(saved) as Array<Partial<Project>>
+
+    return parsed.map((project) => {
+      const name = project.name ?? 'Untitled project'
+
+      return {
+        id: project.id ?? legacyProjectId(name),
+        name,
+        location: project.location ?? '',
+        progress: project.progress ?? 0,
+        status: project.status ?? 'Active',
+        statusColor: project.statusColor ?? 'bg-lime-100 text-lime-800',
+        tasks: project.tasks ?? 0,
+        crew: project.crew ?? 0,
+      }
+    })
   } catch {
     return initialProjects
   }
@@ -129,18 +195,25 @@ function readTasks(): Task[] {
     if (!saved) return initialTasks
 
     const parsed = JSON.parse(saved) as Array<Partial<Task>>
-    return parsed.map((task) => ({
-      title: task.title ?? 'Untitled task',
-      detail: task.detail ?? '',
-      status: task.status ?? 'Planned',
-      icon:
-        task.icon === 'shovel' ||
-        task.icon === 'layers' ||
-        task.icon === 'check' ||
-        task.icon === 'clipboard'
-          ? task.icon
-          : 'clipboard',
-    }))
+
+    return parsed.map((task) => {
+      const projectName = task.projectName ?? defaultProjectName
+
+      return {
+        title: task.title ?? 'Untitled task',
+        detail: task.detail ?? '',
+        status: task.status ?? 'Planned',
+        icon:
+          task.icon === 'shovel' ||
+          task.icon === 'layers' ||
+          task.icon === 'check' ||
+          task.icon === 'clipboard'
+            ? task.icon
+            : 'clipboard',
+        projectId: task.projectId ?? legacyProjectId(projectName),
+        projectName,
+      }
+    })
   } catch {
     return initialTasks
   }
@@ -152,17 +225,25 @@ function readUpdates(): SiteUpdate[] {
 
     if (saved) {
       const parsed = JSON.parse(saved) as Array<Partial<SiteUpdate>>
+
       return parsed
         .filter((update) => Boolean(update.text))
-        .map((update, index) => ({
-          id: update.id ?? `saved-${index}-${Date.now()}`,
-          text: update.text ?? '',
-          type: update.type ?? 'Progress',
-          createdAt: update.createdAt ?? new Date().toISOString(),
-        }))
+        .map((update, index) => {
+          const projectName = update.projectName ?? defaultProjectName
+
+          return {
+            id: update.id ?? `saved-${index}-${Date.now()}`,
+            text: update.text ?? '',
+            type: update.type ?? 'Progress',
+            createdAt: update.createdAt ?? new Date().toISOString(),
+            projectId: update.projectId ?? legacyProjectId(projectName),
+            projectName,
+          }
+        })
     }
 
     const oldSaved = localStorage.getItem('sitepulse.latestUpdate')
+
     if (oldSaved) {
       const oldUpdate = JSON.parse(oldSaved) as {
         text?: string
@@ -176,6 +257,8 @@ function readUpdates(): SiteUpdate[] {
             text: oldUpdate.text,
             type: oldUpdate.type ?? 'Progress',
             createdAt: new Date().toISOString(),
+            projectId: defaultProjectId,
+            projectName: defaultProjectName,
           },
         ]
       }
@@ -206,23 +289,183 @@ function taskStatusStyle(status: TaskStatus) {
   return 'bg-stone-100 text-stone-700'
 }
 
-function App() {
-  const [activePage, setActivePage] = useState<Page>('today')
+type WorkspaceSetupProps = {
+  onCreated: () => void
+}
 
+function WorkspaceSetup({ onCreated }: WorkspaceSetupProps) {
+  const [name, setName] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setErrorMessage('')
+
+    const workspaceName = name.trim()
+
+    if (workspaceName.length < 2) {
+      setErrorMessage('Enter a workspace name with at least 2 characters.')
+      return
+    }
+
+    setIsSubmitting(true)
+
+    try {
+      const { error } = await supabase.rpc('create_organization', {
+        p_name: workspaceName,
+      })
+
+      if (error) throw error
+
+      onCreated()
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Could not create the workspace. Please try again.',
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#f4f4f0] px-5 py-10">
+      <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-lg sm:p-8">
+        <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-lime-100 text-lime-800">
+          <Building2 size={24} />
+        </div>
+
+        <h1 className="text-2xl font-bold text-slate-900">
+          Create your workspace
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          Give your company or project team a name. Your account will become
+          the workspace owner.
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <label className="block text-sm font-semibold text-slate-700">
+            Workspace name
+            <input
+              required
+              minLength={2}
+              maxLength={120}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="e.g. Kijani Civil Works"
+              className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+            />
+          </label>
+
+          {errorMessage && (
+            <p
+              role="alert"
+              className="rounded-xl bg-red-50 p-3 text-sm leading-5 text-red-700"
+            >
+              {errorMessage}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full rounded-xl bg-lime-400 px-4 py-3 font-bold text-slate-950 hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting ? 'Creating workspace…' : 'Create workspace'}
+          </button>
+        </form>
+      </section>
+    </main>
+  )
+}
+
+type WorkspaceChooserProps = {
+  workspaces: Workspace[]
+  onChoose: (workspace: Workspace) => void
+}
+
+function WorkspaceChooser({
+  workspaces,
+  onChoose,
+}: WorkspaceChooserProps) {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#f4f4f0] px-5 py-10">
+      <section className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-6 shadow-lg sm:p-8">
+        <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-lime-100 text-lime-800">
+          <Building2 size={24} />
+        </div>
+
+        <h1 className="text-2xl font-bold text-slate-900">
+          Choose a workspace
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          Select the team workspace you want to open.
+        </p>
+
+        <div className="mt-6 space-y-3">
+          {workspaces.map((workspace) => (
+            <button
+              key={workspace.id}
+              type="button"
+              onClick={() => onChoose(workspace)}
+              className="flex w-full items-center justify-between rounded-2xl border border-slate-200 p-4 text-left transition hover:border-lime-400 hover:bg-lime-50"
+            >
+              <span className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#101a2a] text-lime-300">
+                  <Building2 size={19} />
+                </span>
+                <span>
+                  <span className="block font-bold text-slate-900">
+                    {workspace.name}
+                  </span>
+                  <span className="mt-1 block text-xs capitalize text-slate-500">
+                    {workspace.role}
+                  </span>
+                </span>
+              </span>
+              <ChevronRight size={19} className="text-slate-400" />
+            </button>
+          ))}
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function App() {
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('checking')
+  const [accountEmail, setAccountEmail] = useState('')
+  const [activePage, setActivePage] = useState<Page>('today')
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+
+  const [workspaceStatus, setWorkspaceStatus] =
+    useState<WorkspaceStatus>('checking')
+  const [workspaceError, setWorkspaceError] = useState('')
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([])
+  const [selectedWorkspace, setSelectedWorkspace] = useState<Workspace | null>(
+    null,
+  )
+  const [workspaceReloadKey, setWorkspaceReloadKey] = useState(0)
+
+  const [projects, setProjects] = useState<Project[]>(readProjects)
   const [tasks, setTasks] = useState<Task[]>(readTasks)
+  const [updates, setUpdates] = useState<SiteUpdate[]>(readUpdates)
+
   const [isTaskOpen, setIsTaskOpen] = useState(false)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskDetail, setTaskDetail] = useState('')
+  const [taskProjectId, setTaskProjectId] = useState(defaultProjectId)
 
-  const [projects, setProjects] = useState<Project[]>(readProjects)
   const [isProjectOpen, setIsProjectOpen] = useState(false)
   const [projectName, setProjectName] = useState('')
   const [projectLocation, setProjectLocation] = useState('')
 
-  const [updates, setUpdates] = useState<SiteUpdate[]>(readUpdates)
   const [isUpdateOpen, setIsUpdateOpen] = useState(false)
   const [updateText, setUpdateText] = useState('')
   const [updateType, setUpdateType] = useState('Progress')
+  const [updateProjectId, setUpdateProjectId] = useState(defaultProjectId)
 
   const [isIssueOpen, setIsIssueOpen] = useState(false)
   const [issueResolved, setIssueResolved] = useState(
@@ -238,6 +481,146 @@ function App() {
   const [isResourcesOpen, setIsResourcesOpen] = useState(false)
   const [crewDraft, setCrewDraft] = useState('8')
   const [machineDraft, setMachineDraft] = useState('2')
+
+  const [isSigningOut, setIsSigningOut] = useState(false)
+  const [accountError, setAccountError] = useState('')
+
+  useEffect(() => {
+    let mounted = true
+
+    async function loadSession() {
+      const { data, error } = await supabase.auth.getSession()
+
+      if (!mounted) return
+
+      if (error) {
+        setAuthStatus('signed-out')
+        return
+      }
+
+      const session = data.session
+      setAccountEmail(session?.user.email ?? '')
+      setAuthStatus(session ? 'signed-in' : 'signed-out')
+    }
+
+    void loadSession()
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAccountEmail(session?.user.email ?? '')
+      setAuthStatus(session ? 'signed-in' : 'signed-out')
+
+      if (!session) {
+        setSelectedWorkspace(null)
+        setWorkspaces([])
+        setSelectedProject(null)
+        setActivePage('today')
+      }
+    })
+
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (authStatus !== 'signed-in') {
+      setWorkspaceStatus('checking')
+      setWorkspaceError('')
+      return
+    }
+
+    let cancelled = false
+
+    async function loadWorkspaces() {
+      setWorkspaceStatus('checking')
+      setWorkspaceError('')
+
+      const { data: membershipRows, error: membershipError } = await supabase
+        .from('organization_members')
+        .select('organization_id, role')
+
+      if (cancelled) return
+
+      if (membershipError) {
+        setWorkspaceError(membershipError.message)
+        setWorkspaceStatus('error')
+        return
+      }
+
+      const memberships = (membershipRows ?? []) as Array<{
+        organization_id: string
+        role: string
+      }>
+
+      if (memberships.length === 0) {
+        setWorkspaces([])
+        setSelectedWorkspace(null)
+        setWorkspaceStatus('setup')
+        return
+      }
+
+      const organizationIds = memberships.map(
+        (membership) => membership.organization_id,
+      )
+
+      const { data: organizationRows, error: organizationError } = await supabase
+        .from('organizations')
+        .select('id, name')
+        .in('id', organizationIds)
+
+      if (cancelled) return
+
+      if (organizationError) {
+        setWorkspaceError(organizationError.message)
+        setWorkspaceStatus('error')
+        return
+      }
+
+      const organizations = (organizationRows ?? []) as Array<{
+        id: string
+        name: string
+      }>
+
+      const loadedWorkspaces: Workspace[] = organizations.map((organization) => {
+        const membership = memberships.find(
+          (item) => item.organization_id === organization.id,
+        )
+
+        return {
+          id: organization.id,
+          name: organization.name,
+          role: membership?.role ?? 'member',
+        }
+      })
+
+      if (loadedWorkspaces.length === 0) {
+        setWorkspaceError(
+          'A membership was found, but its workspace could not be loaded. Please refresh or check the Supabase access policies.',
+        )
+        setWorkspaceStatus('error')
+        return
+      }
+
+      setWorkspaces(loadedWorkspaces)
+
+      if (loadedWorkspaces.length === 1) {
+        setSelectedWorkspace(loadedWorkspaces[0])
+        setWorkspaceStatus('ready')
+      } else {
+        setSelectedWorkspace(null)
+        setWorkspaceStatus('choose')
+      }
+    }
+
+    void loadWorkspaces()
+
+    return () => {
+      cancelled = true
+    }
+  }, [authStatus, workspaceReloadKey])
 
   useEffect(() => {
     localStorage.setItem('sitepulse.projects', JSON.stringify(projects))
@@ -266,6 +649,21 @@ function App() {
   function goToPage(page: Page) {
     setActivePage(page)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function openProject(project: Project) {
+    setSelectedProject(project)
+    goToPage('project-details')
+  }
+
+  function openTaskForm() {
+    setTaskProjectId(selectedProject?.id ?? projects[0]?.id ?? '')
+    setIsTaskOpen(true)
+  }
+
+  function openUpdateForm() {
+    setUpdateProjectId(selectedProject?.id ?? projects[0]?.id ?? '')
+    setIsUpdateOpen(true)
   }
 
   function advanceTaskStatus(title: string) {
@@ -297,12 +695,24 @@ function App() {
 
     const title = taskTitle.trim()
     const detail = taskDetail.trim()
-    if (!title || !detail) return
+    const taskProject = projects.find(
+      (project) => project.id === taskProjectId,
+    )
+
+    if (!title || !detail || !taskProject) return
 
     setTasks((currentTasks) => [
       ...currentTasks,
-      { title, detail, status: 'Planned', icon: 'clipboard' },
+      {
+        title,
+        detail,
+        status: 'Planned',
+        icon: 'clipboard',
+        projectId: taskProject.id,
+        projectName: taskProject.name,
+      },
     ])
+
     setTaskTitle('')
     setTaskDetail('')
     setIsTaskOpen(false)
@@ -315,42 +725,47 @@ function App() {
     const location = projectLocation.trim()
     if (!name || !location) return
 
-    setProjects((currentProjects) => [
-      {
-        name,
-        location,
-        progress: 0,
-        status: 'Active',
-        statusColor: 'bg-lime-100 text-lime-800',
-        tasks: 0,
-        crew: 0,
-      },
-      ...currentProjects,
-    ])
+    const newProject: Project = {
+      id: createId(),
+      name,
+      location,
+      progress: 0,
+      status: 'Active',
+      statusColor: 'bg-lime-100 text-lime-800',
+      tasks: 0,
+      crew: 0,
+    }
+
+    setProjects((currentProjects) => [newProject, ...currentProjects])
     setProjectName('')
     setProjectLocation('')
     setIsProjectOpen(false)
-    goToPage('projects')
+    setSelectedProject(newProject)
+    goToPage('project-details')
   }
 
   function saveUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const text = updateText.trim()
-    if (!text) return
+    const updateProject = projects.find(
+      (project) => project.id === updateProjectId,
+    )
+
+    if (!text || !updateProject) return
 
     setUpdates((currentUpdates) => [
       {
-        id:
-          typeof crypto !== 'undefined' && 'randomUUID' in crypto
-            ? crypto.randomUUID()
-            : `${Date.now()}-${Math.random()}`,
+        id: createId(),
         text,
         type: updateType,
         createdAt: new Date().toISOString(),
+        projectId: updateProject.id,
+        projectName: updateProject.name,
       },
       ...currentUpdates,
     ])
+
     setUpdateText('')
     setUpdateType('Progress')
     setIsUpdateOpen(false)
@@ -382,6 +797,129 @@ function App() {
     setIsResourcesOpen(false)
   }
 
+  async function handleSignOut() {
+    setAccountError('')
+    setIsSigningOut(true)
+
+    try {
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
+    } catch (error) {
+      setAccountError(
+        error instanceof Error
+          ? error.message
+          : 'Could not sign out. Please try again.',
+      )
+    } finally {
+      setIsSigningOut(false)
+    }
+  }
+
+  if (authStatus === 'checking') {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f4f0] px-5">
+        <div className="w-full max-w-md animate-pulse rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+          <div className="mx-auto h-12 w-40 rounded-xl bg-slate-200" />
+          <div className="mx-auto mt-8 h-7 w-56 rounded-lg bg-slate-200" />
+          <div className="mt-8 h-12 rounded-xl bg-slate-100" />
+          <div className="mt-4 h-12 rounded-xl bg-slate-100" />
+          <div className="mt-6 h-12 rounded-xl bg-lime-100" />
+        </div>
+      </main>
+    )
+  }
+
+  if (authStatus === 'signed-out') {
+    return (
+      <AuthScreen
+        onContinueDemo={() => setAuthStatus('signed-in')}
+      />
+    )
+  }
+
+  if (workspaceStatus === 'checking') {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f4f0] px-5">
+        <p className="animate-pulse text-sm font-medium text-slate-600">
+          Checking your workspace…
+        </p>
+      </main>
+    )
+  }
+
+  if (workspaceStatus === 'error') {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f4f0] px-5">
+        <section className="w-full max-w-md rounded-3xl border border-red-200 bg-white p-6 shadow-sm">
+          <h1 className="text-xl font-bold text-slate-900">
+            Could not check your workspace
+          </h1>
+          <p className="mt-3 break-words text-sm leading-6 text-red-700">
+            {workspaceError}
+          </p>
+          <button
+            type="button"
+            onClick={() => setWorkspaceReloadKey((key) => key + 1)}
+            className="mt-5 rounded-xl bg-[#101a2a] px-4 py-3 font-semibold text-white hover:bg-slate-800"
+          >
+            Try again
+          </button>
+        </section>
+      </main>
+    )
+  }
+
+  if (workspaceStatus === 'setup') {
+    return (
+      <WorkspaceSetup
+        onCreated={() => setWorkspaceReloadKey((key) => key + 1)}
+      />
+    )
+  }
+
+  if (workspaceStatus === 'choose') {
+    return (
+      <WorkspaceChooser
+        workspaces={workspaces}
+        onChoose={(workspace) => {
+          setSelectedWorkspace(workspace)
+          setActivePage('today')
+          setWorkspaceStatus('ready')
+        }}
+      />
+    )
+  }
+
+  if (!selectedWorkspace) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f4f0] px-5">
+        <section className="w-full max-w-md rounded-3xl border border-red-200 bg-white p-6 shadow-sm">
+          <h1 className="text-xl font-bold text-slate-900">
+            No workspace selected
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-slate-600">
+            Refresh the page to reload your workspace access.
+          </p>
+          <button
+            type="button"
+            onClick={() => setWorkspaceReloadKey((key) => key + 1)}
+            className="mt-5 rounded-xl bg-[#101a2a] px-4 py-3 font-semibold text-white hover:bg-slate-800"
+          >
+            Reload workspace
+          </button>
+        </section>
+      </main>
+    )
+  }
+
+  const projectTasks = selectedProject
+    ? tasks.filter((task) => task.projectId === selectedProject.id)
+    : []
+
+  const projectUpdates = selectedProject
+    ? updates.filter((update) => update.projectId === selectedProject.id)
+    : []
+
   return (
     <div className="min-h-screen bg-[#f4f4f0] pb-24 text-slate-900 md:pb-8">
       <header className="border-b border-slate-200 bg-[#101a2a] text-white">
@@ -400,27 +938,34 @@ function App() {
               ['projects', 'Projects'],
               ['reports', 'Reports'],
               ['daily-log', 'Daily log'],
-            ] as const).map(([page, label]) => (
-              <button
-                key={page}
-                type="button"
-                onClick={() => goToPage(page)}
-                className={
-                  activePage === page
-                    ? 'text-lime-300'
-                    : 'text-slate-300 hover:text-white'
-                }
-              >
-                {label}
-              </button>
-            ))}
+            ] as const).map(([page, label]) => {
+              const isActive =
+                activePage === page ||
+                (page === 'projects' && activePage === 'project-details')
+
+              return (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => goToPage(page)}
+                  className={
+                    isActive
+                      ? 'text-lime-300'
+                      : 'text-slate-300 hover:text-white'
+                  }
+                >
+                  {label}
+                </button>
+              )
+            })}
           </nav>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <div className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-sm text-slate-100 sm:flex">
               <CloudSun size={18} className="text-amber-300" />
               <span>24° Sunny</span>
             </div>
+
             <button
               type="button"
               aria-label="Notifications"
@@ -428,12 +973,32 @@ function App() {
             >
               <Bell size={20} />
             </button>
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-300 text-slate-700">
+
+            <button
+              type="button"
+              aria-label="Open account"
+              title="Account"
+              onClick={() => goToPage('account')}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-300 text-slate-700 hover:bg-lime-300"
+            >
               <UserRound size={19} />
-            </div>
+            </button>
           </div>
         </div>
       </header>
+
+      <div className="mx-auto max-w-7xl px-5 pt-4 lg:px-8">
+        <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm">
+          <Building2 size={15} className="text-lime-700" />
+          {selectedWorkspace.name}
+        </p>
+
+        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
+          Demo reminder: projects, tasks, crew counts, and site updates are
+          still saved only in this browser. They are not yet connected to your
+          Supabase workspace. Use sample information only for now.
+        </p>
+      </div>
 
       {activePage === 'today' ? (
         <main className="mx-auto max-w-7xl px-5 py-7 lg:px-8 lg:py-10">
@@ -443,15 +1008,16 @@ function App() {
                 Monday · 06 December
               </p>
               <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-                Good morning, Alex
+                Good morning
               </h1>
               <p className="mt-2 text-slate-600">
                 Here’s what’s happening on site today.
               </p>
             </div>
+
             <button
               type="button"
-              onClick={() => setIsUpdateOpen(true)}
+              onClick={openUpdateForm}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#101a2a] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
             >
               <Plus size={18} />
@@ -469,6 +1035,7 @@ function App() {
                   <MapPin size={17} className="text-lime-300" />
                   Today on site
                 </div>
+
                 <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
                   <div>
                     <h2 className="max-w-xl text-2xl font-bold sm:text-3xl">
@@ -478,6 +1045,7 @@ function App() {
                       Section B · Chainage 1+200
                     </p>
                   </div>
+
                   <div className="min-w-36">
                     <div className="mb-2 flex justify-between text-sm">
                       <span className="text-slate-300">Project progress</span>
@@ -488,6 +1056,7 @@ function App() {
                     </div>
                   </div>
                 </div>
+
                 <button
                   type="button"
                   onClick={() => goToPage('projects')}
@@ -532,7 +1101,9 @@ function App() {
                     <FolderOpen size={20} />
                   </span>
                   <span>
-                    <span className="block font-semibold">Resources assigned</span>
+                    <span className="block font-semibold">
+                      Resources assigned
+                    </span>
                     <span className="block text-sm text-slate-500">
                       {machineCount} machines · 1 site
                     </span>
@@ -552,19 +1123,23 @@ function App() {
                   </p>
                   <h2 className="mt-1 text-xl font-bold">Today’s tasks</h2>
                 </div>
+
                 <div className="flex items-center gap-2">
                   <span className="rounded-lg px-2 py-2 text-sm font-medium text-slate-600">
                     {tasks.length} tasks
                   </span>
                   <button
                     type="button"
-                    onClick={() => setIsTaskOpen(true)}
+                    onClick={openTaskForm}
                     className="inline-flex items-center gap-1 rounded-lg bg-[#101a2a] px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800"
                   >
                     <Plus size={16} />
                     Add task
                   </button>
-                  <ChevronDown size={16} className="hidden text-slate-500 sm:block" />
+                  <ChevronDown
+                    size={16}
+                    className="hidden text-slate-500 sm:block"
+                  />
                 </div>
               </div>
 
@@ -586,12 +1161,12 @@ function App() {
               </div>
 
               <div>
-                {tasks.map((task) => {
+                {tasks.map((task, index) => {
                   const Icon = taskIcons[task.icon] ?? ClipboardList
 
                   return (
                     <div
-                      key={task.title}
+                      key={`${task.title}-${index}`}
                       className="flex items-center gap-3 border-b border-slate-100 py-4 last:border-0 sm:gap-4"
                     >
                       <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 sm:flex">
@@ -607,8 +1182,8 @@ function App() {
                         >
                           {task.title}
                         </h3>
-                        <p className="mt-1 truncate text-sm text-slate-500">
-                          {task.detail}
+                        <p className="mt-1 truncate text-xs text-slate-500">
+                          {task.projectName} · {task.detail}
                         </p>
                       </div>
                       <button
@@ -620,7 +1195,10 @@ function App() {
                       >
                         {task.status}
                       </button>
-                      <ChevronRight size={18} className="shrink-0 text-slate-400" />
+                      <ChevronRight
+                        size={18}
+                        className="shrink-0 text-slate-400"
+                      />
                     </div>
                   )
                 })}
@@ -674,9 +1252,12 @@ function App() {
                 {updates.length > 0 ? (
                   <div className="mt-4 space-y-3">
                     {updates.slice(0, 3).map((update) => (
-                      <div key={update.id} className="rounded-xl bg-slate-50 p-4">
+                      <div
+                        key={update.id}
+                        className="rounded-xl bg-slate-50 p-4"
+                      >
                         <p className="text-xs font-semibold uppercase tracking-wide text-lime-800">
-                          {update.type} ·{' '}
+                          {update.projectName} · {update.type} ·{' '}
                           {new Date(update.createdAt).toLocaleString()}
                         </p>
                         <p className="mt-2 text-sm leading-6 text-slate-700">
@@ -718,6 +1299,7 @@ function App() {
                 A quick overview of your active civil works.
               </p>
             </div>
+
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700">
                 <FolderOpen size={18} />
@@ -736,61 +1318,145 @@ function App() {
           </section>
 
           <section className="grid gap-5 lg:grid-cols-2">
-            {projects.map((project) => (
-              <article
-                key={project.name}
-                className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#101a2a] text-lime-300">
-                      <MapPin size={22} />
-                    </div>
-                    <div>
-                      <h2 className="text-lg font-bold">{project.name}</h2>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {project.location}
-                      </p>
-                    </div>
-                  </div>
-                  <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${project.statusColor}`}>
-                    {project.status}
-                  </span>
-                </div>
+            {projects.map((project) => {
+              const taskCount = tasks.filter(
+                (task) => task.projectId === project.id,
+              ).length
 
-                <div className="mt-6">
-                  <div className="mb-2 flex items-center justify-between text-sm">
-                    <span className="font-medium text-slate-600">
-                      Overall progress
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => openProject(project)}
+                  className="w-full rounded-3xl border border-slate-200 bg-white p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-lime-400 hover:shadow-md sm:p-7"
+                >
+                  <span className="flex items-start justify-between gap-4">
+                    <span className="flex items-start gap-4">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#101a2a] text-lime-300">
+                        <MapPin size={22} />
+                      </span>
+                      <span>
+                        <span className="block text-lg font-bold">
+                          {project.name}
+                        </span>
+                        <span className="mt-1 block text-sm text-slate-500">
+                          {project.location}
+                        </span>
+                      </span>
                     </span>
-                    <span className="font-bold text-slate-900">
-                      {project.progress}%
+                    <span
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold ${project.statusColor}`}
+                    >
+                      {project.status}
                     </span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-lime-400"
-                      style={{ width: `${project.progress}%` }}
-                    />
-                  </div>
-                </div>
+                  </span>
 
-                <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-5 text-sm text-slate-600">
-                  <span className="inline-flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
-                    <ClipboardList size={16} />
-                    {project.tasks} tasks today
+                  <span className="mt-6 block">
+                    <span className="mb-2 flex items-center justify-between text-sm">
+                      <span className="font-medium text-slate-600">
+                        Overall progress
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {project.progress}%
+                      </span>
+                    </span>
+                    <span className="block h-2.5 overflow-hidden rounded-full bg-slate-100">
+                      <span
+                        className="block h-full rounded-full bg-lime-400"
+                        style={{ width: `${project.progress}%` }}
+                      />
+                    </span>
                   </span>
-                  <span className="inline-flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
-                    <Users size={16} />
-                    {project.crew} crew
+
+                  <span className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-5 text-sm text-slate-600">
+                    <span className="inline-flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
+                      <ClipboardList size={16} />
+                      {taskCount} tasks
+                    </span>
+                    <span className="inline-flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
+                      <Users size={16} />
+                      {project.crew} crew
+                    </span>
                   </span>
-                </div>
-              </article>
-            ))}
+
+                  <span className="mt-4 block text-sm font-semibold text-lime-800">
+                    Open project details →
+                  </span>
+                </button>
+              )
+            })}
           </section>
         </main>
+      ) : activePage === 'project-details' && selectedProject ? (
+        <ProjectDetails
+          project={selectedProject}
+          tasks={projectTasks}
+          updates={projectUpdates}
+          onBack={() => goToPage('projects')}
+        />
       ) : activePage === 'daily-log' ? (
         <DailyLog updates={updates} />
+      ) : activePage === 'account' ? (
+        <main className="mx-auto max-w-3xl px-5 py-7 lg:px-8 lg:py-10">
+          <button
+            type="button"
+            onClick={() => goToPage('today')}
+            className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-950"
+          >
+            <ChevronRight size={18} className="rotate-180" />
+            Back to dashboard
+          </button>
+
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <div className="flex items-center gap-4">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-lime-100 text-lime-800">
+                <UserRound size={26} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-500">
+                  Your account
+                </p>
+                <h1 className="text-2xl font-bold text-slate-900">
+                  Account settings
+                </h1>
+              </div>
+            </div>
+
+            <div className="mt-8 rounded-2xl bg-slate-50 p-5">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Signed in as
+              </p>
+              <p className="mt-2 break-all font-semibold text-slate-900">
+                {accountEmail || 'Signed-in account'}
+              </p>
+              <p className="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
+                Current workspace
+              </p>
+              <p className="mt-2 font-semibold text-slate-900">
+                {selectedWorkspace.name}
+              </p>
+            </div>
+
+            {accountError && (
+              <p
+                role="alert"
+                className="mt-5 rounded-xl bg-red-50 p-3 text-sm leading-5 text-red-700"
+              >
+                {accountError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              disabled={isSigningOut}
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            >
+              <LogOut size={18} />
+              {isSigningOut ? 'Signing out…' : 'Sign out'}
+            </button>
+          </section>
+        </main>
       ) : (
         <Reports tasks={tasks} projects={projects} updates={updates} />
       )}
@@ -807,24 +1473,29 @@ function App() {
             <CalendarDays size={19} />
             <span className="text-[11px]">Today</span>
           </button>
+
           <button
             type="button"
             onClick={() => goToPage('projects')}
             className={`flex flex-col items-center gap-1 px-2 py-1 ${
-              activePage === 'projects' ? 'text-lime-700' : 'text-slate-500'
+              activePage === 'projects' || activePage === 'project-details'
+                ? 'text-lime-700'
+                : 'text-slate-500'
             }`}
           >
             <FolderOpen size={19} />
             <span className="text-[11px]">Projects</span>
           </button>
+
           <button
             type="button"
             aria-label="Add site update"
-            onClick={() => setIsUpdateOpen(true)}
+            onClick={openUpdateForm}
             className="-mt-5 flex h-11 w-11 items-center justify-center rounded-full bg-lime-400 text-slate-950 shadow-lg ring-4 ring-[#f4f4f0]"
           >
             <Plus size={23} />
           </button>
+
           <button
             type="button"
             onClick={() => goToPage('reports')}
@@ -835,6 +1506,7 @@ function App() {
             <ClipboardList size={19} />
             <span className="text-[11px]">Reports</span>
           </button>
+
           <button
             type="button"
             onClick={() => goToPage('daily-log')}
@@ -872,6 +1544,7 @@ function App() {
                 Close
               </button>
             </div>
+
             <form onSubmit={saveResources} className="space-y-4">
               <label className="block text-sm font-medium">
                 Crew on site
@@ -937,6 +1610,7 @@ function App() {
                 Close
               </button>
             </div>
+
             <p className="text-sm leading-6 text-slate-600">
               The planned culvert alignment may conflict with an existing water
               line. Confirm the site information with the responsible project
@@ -970,7 +1644,9 @@ function App() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-5 flex items-center justify-between">
-              <h2 id="task-form-title" className="text-xl font-bold">Add a task</h2>
+              <h2 id="task-form-title" className="text-xl font-bold">
+                Add a task
+              </h2>
               <button
                 type="button"
                 onClick={() => setIsTaskOpen(false)}
@@ -979,7 +1655,24 @@ function App() {
                 Close
               </button>
             </div>
+
             <form onSubmit={saveTask} className="space-y-4">
+              <label className="block text-sm font-medium">
+                Project
+                <select
+                  required
+                  value={taskProjectId}
+                  onChange={(event) => setTaskProjectId(event.target.value)}
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal"
+                >
+                  {projects.map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               <label className="block text-sm font-medium">
                 Task name
                 <input
@@ -990,6 +1683,7 @@ function App() {
                   className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal"
                 />
               </label>
+
               <label className="block text-sm font-medium">
                 Location or notes
                 <input
@@ -1000,6 +1694,7 @@ function App() {
                   className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal"
                 />
               </label>
+
               <button
                 type="submit"
                 className="w-full rounded-xl bg-lime-400 px-4 py-3 font-bold text-slate-950 hover:bg-lime-300"
@@ -1035,6 +1730,7 @@ function App() {
                 Close
               </button>
             </div>
+
             <form onSubmit={saveProject} className="space-y-4">
               <label className="block text-sm font-medium">
                 Project name
@@ -1091,7 +1787,24 @@ function App() {
                 Close
               </button>
             </div>
+
             <form onSubmit={saveUpdate} className="space-y-4">
+              <label className="block text-sm font-medium">
+                Project
+                <select
+                  required
+                  value={updateProjectId}
+                  onChange={(event) => setUpdateProjectId(event.target.value)}
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal"
+                >
+                  {projects.map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               <label className="block text-sm font-medium">
                 Update
                 <textarea
@@ -1103,18 +1816,20 @@ function App() {
                   className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal"
                 />
               </label>
+
               <label className="block text-sm font-medium">
                 Type
                 <select
                   value={updateType}
                   onChange={(event) => setUpdateType(event.target.value)}
-                  className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal"
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal"
                 >
                   <option>Progress</option>
                   <option>Delay or issue</option>
                   <option>Safety note</option>
                 </select>
               </label>
+
               <button
                 type="submit"
                 className="w-full rounded-xl bg-lime-400 px-4 py-3 font-bold text-slate-950 hover:bg-lime-300"
