@@ -1,4 +1,4 @@
-type LoadingPage = 'projects' | 'daily-log' | 'reports' | 'tasks'
+type LoadingPage = 'today' | 'projects' | 'daily-log' | 'reports' | 'tasks'
 
 type LoadingSkeletonProps = {
   page: LoadingPage
@@ -9,6 +9,17 @@ function SkeletonBlock({ className = '' }: { className?: string }) {
     <div
       aria-hidden="true"
       className={`animate-pulse rounded-xl bg-slate-200 ${className}`}
+    />
+  )
+}
+
+// Same pulse treatment, tuned for use on a dark navy surface
+// (e.g. the Today page's featured project card).
+function SkeletonBlockDark({ className = '' }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`animate-pulse rounded-xl bg-slate-700 ${className}`}
     />
   )
 }
@@ -27,6 +38,50 @@ function LoadingSkeleton({ page }: LoadingSkeletonProps) {
         <SkeletonBlock className="h-9 w-56 max-w-full rounded-lg" />
         <SkeletonBlock className="h-4 w-72 max-w-full rounded-full" />
       </div>
+
+      {page === 'today' && (
+        <section className="space-y-5">
+          {/* Featured project card — dark surface */}
+          <div className="rounded-3xl bg-slate-900 p-6 shadow-sm sm:p-7">
+            <SkeletonBlockDark className="h-3 w-40 rounded-full" />
+            <SkeletonBlockDark className="mt-4 h-6 w-3/4" />
+            <div className="mt-5 flex items-center justify-between">
+              <SkeletonBlockDark className="h-3 w-16 rounded-full" />
+              <SkeletonBlockDark className="h-4 w-10 rounded-full" />
+            </div>
+            <SkeletonBlockDark className="mt-2 h-1.5 w-full rounded-full" />
+            <SkeletonBlockDark className="mt-5 h-11 w-full rounded-xl" />
+          </div>
+
+          {/* Today's plan — task list */}
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <div className="mb-3 flex items-center justify-between">
+              <SkeletonBlock className="h-3 w-28 rounded-full" />
+              <SkeletonBlock className="h-3 w-14 rounded-full" />
+            </div>
+            <div className="mb-3 flex gap-2">
+              <SkeletonBlock className="h-7 w-24 rounded-full" />
+              <SkeletonBlock className="h-7 w-28 rounded-full" />
+            </div>
+            {Array.from({ length: 3 }, (_, index) => (
+              <div
+                key={index}
+                className="flex items-center gap-3 border-t border-slate-100 py-3 first:border-0"
+              >
+                <SkeletonBlock className="h-10 w-10 shrink-0 rounded-xl" />
+                <div className="flex-1 space-y-2">
+                  <SkeletonBlock className="h-3.5 w-2/3" />
+                  <SkeletonBlock className="h-3 w-1/3" />
+                </div>
+                <SkeletonBlock className="h-6 w-20 shrink-0 rounded-full" />
+              </div>
+            ))}
+          </div>
+
+          {/* Site issue banner */}
+          <SkeletonBlock className="h-16 w-full rounded-2xl" />
+        </section>
+      )}
 
       {page === 'projects' && (
         <section className="grid gap-5 lg:grid-cols-2">

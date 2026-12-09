@@ -22,3 +22,14 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Supabase local files
+supabase/.temp
+
+# Backups
+*.bak
+*.backup.txt

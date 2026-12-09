@@ -47,38 +47,40 @@ function ProjectDetails({
   ).length
 
   return (
-    <main className="mx-auto max-w-7xl px-5 py-7 lg:px-8 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-10">
       <button
         type="button"
         onClick={onBack}
-        className="mb-6 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-white hover:text-slate-900"
+        className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-white hover:text-slate-900 sm:mb-6"
       >
         <ArrowLeft size={18} />
         Back to projects
       </button>
 
-      <section className="overflow-hidden rounded-3xl bg-[#101a2a] p-6 text-white shadow-lg sm:p-8">
-        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-start">
-          <div>
+      <section className="overflow-hidden rounded-3xl bg-[#101a2a] p-5 text-white shadow-lg sm:p-8">
+        <div className="flex min-w-0 flex-col justify-between gap-4 sm:flex-row sm:items-start sm:gap-6">
+          <div className="min-w-0">
             <p className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-lime-300">
               <MapPin size={17} />
               Project details
             </p>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            <h1 className="break-words text-2xl font-bold leading-tight tracking-tight sm:text-4xl">
               {project.name}
             </h1>
-            <p className="mt-2 text-slate-300">{project.location}</p>
+            <p className="mt-2 break-words text-sm leading-6 text-slate-300 sm:text-base">
+              {project.location}
+            </p>
           </div>
 
-          <span className="w-fit rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold text-lime-200">
+          <span className="w-fit shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-lime-200 sm:text-sm">
             {project.status}
           </span>
         </div>
 
-        <div className="mt-8 max-w-xl">
-          <div className="mb-2 flex items-center justify-between text-sm">
+        <div className="mt-6 w-full max-w-xl sm:mt-8">
+          <div className="mb-2 flex items-center justify-between gap-3 text-sm">
             <span className="text-slate-300">Overall progress</span>
-            <span className="font-bold text-lime-300">
+            <span className="shrink-0 font-bold text-lime-300">
               {project.progress}%
             </span>
           </div>
@@ -100,47 +102,59 @@ function ProjectDetails({
         </div>
       </section>
 
-      <section className="mt-5 grid gap-4 sm:grid-cols-3">
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-3 text-slate-600">
-            <ClipboardList size={19} />
-            <span className="text-sm font-medium">Tasks</span>
+      <section className="mt-4 grid grid-cols-2 gap-3 sm:mt-5 sm:grid-cols-3 sm:gap-4">
+        <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex min-w-0 items-center gap-2 text-slate-600 sm:gap-3">
+            <ClipboardList className="shrink-0" size={19} />
+            <span className="min-w-0 text-xs font-medium leading-4 sm:text-sm">
+              Tasks
+            </span>
           </div>
-          <p className="mt-3 text-3xl font-bold">{tasks.length}</p>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-3 text-2xl font-bold sm:text-3xl">{tasks.length}</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
             {completedTasks} completed
           </p>
         </article>
 
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-3 text-slate-600">
-            <Users size={19} />
-            <span className="text-sm font-medium">Crew assigned</span>
+        <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex min-w-0 items-center gap-2 text-slate-600 sm:gap-3">
+            <Users className="shrink-0" size={19} />
+            <span className="min-w-0 text-xs font-medium leading-4 sm:text-sm">
+              Crew assigned
+            </span>
           </div>
-          <p className="mt-3 text-3xl font-bold">{project.crew}</p>
-          <p className="mt-1 text-sm text-slate-500">people</p>
+          <p className="mt-3 text-2xl font-bold sm:text-3xl">{project.crew}</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
+            people
+          </p>
         </article>
 
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-3 text-slate-600">
-            <CheckCircle2 size={19} />
-            <span className="text-sm font-medium">Progress</span>
+        <article className="col-span-2 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:col-span-1 sm:p-5">
+          <div className="flex min-w-0 items-center gap-2 text-slate-600 sm:gap-3">
+            <CheckCircle2 className="shrink-0" size={19} />
+            <span className="min-w-0 text-xs font-medium leading-4 sm:text-sm">
+              Progress
+            </span>
           </div>
-          <p className="mt-3 text-3xl font-bold">{project.progress}%</p>
-          <p className="mt-1 text-sm text-slate-500">sample project figure</p>
+          <p className="mt-3 text-2xl font-bold sm:text-3xl">
+            {project.progress}%
+          </p>
+          <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
+            Current project progress
+          </p>
         </article>
       </section>
 
-      <section className="mt-6 grid gap-5 lg:grid-cols-2">
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
+      <section className="mt-5 grid gap-4 lg:mt-6 lg:grid-cols-2 lg:gap-5">
+        <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-7">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
                 Work plan
               </p>
               <h2 className="mt-1 text-xl font-bold">Project tasks</h2>
             </div>
-            <span className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-600">
+            <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-600">
               {tasks.length}
             </span>
           </div>
@@ -148,17 +162,20 @@ function ProjectDetails({
           {tasks.length > 0 ? (
             <div className="divide-y divide-slate-100">
               {tasks.map((task, index) => (
-                <article key={`${task.title}-${index}`} className="py-4 first:pt-0 last:pb-0">
+                <article
+                  key={`${task.title}-${index}`}
+                  className="py-4 first:pt-0 last:pb-0"
+                >
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-slate-900">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-words font-semibold text-slate-900">
                         {task.title}
                       </h3>
-                      <p className="mt-1 text-sm text-slate-500">
+                      <p className="mt-1 break-words text-sm leading-6 text-slate-500">
                         {task.detail}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                    <span className="max-w-[42%] shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-center text-xs font-semibold leading-4 text-slate-700">
                       {task.status}
                     </span>
                   </div>
@@ -166,13 +183,13 @@ function ProjectDetails({
               ))}
             </div>
           ) : (
-            <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+            <p className="rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
               No tasks are linked to this project yet.
             </p>
           )}
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-7">
           <div className="mb-5">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
               Site records
@@ -185,35 +202,32 @@ function ProjectDetails({
               {updates.slice(0, 5).map((update) => (
                 <article
                   key={update.id}
-                  className="rounded-xl bg-slate-50 p-4"
+                  className="rounded-xl bg-slate-50 p-3.5 sm:p-4"
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-lime-100 px-2.5 py-1 text-xs font-semibold text-lime-800">
+                    <span className="max-w-full break-words rounded-full bg-lime-100 px-2.5 py-1 text-xs font-semibold text-lime-800">
                       {update.type}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                      <CalendarDays size={13} />
-                      {new Date(update.createdAt).toLocaleString()}
+                    <span className="inline-flex min-w-0 items-center gap-1 text-xs leading-5 text-slate-500">
+                      <CalendarDays className="shrink-0" size={13} />
+                      <span className="break-words">
+                        {new Date(update.createdAt).toLocaleString()}
+                      </span>
                     </span>
                   </div>
-                  <p className="mt-2 text-sm leading-6 text-slate-700">
+                  <p className="mt-2 break-words text-sm leading-6 text-slate-700">
                     {update.text}
                   </p>
                 </article>
               ))}
             </div>
           ) : (
-            <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+            <p className="rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
               No updates are linked to this project yet.
             </p>
           )}
         </div>
       </section>
-
-      <p className="mt-5 text-xs leading-5 text-slate-500">
-        Prototype screen using sample data stored in this browser. It is not
-        connected to Supabase yet.
-      </p>
     </main>
   )
 }

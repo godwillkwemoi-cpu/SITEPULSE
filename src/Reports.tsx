@@ -1,19 +1,28 @@
+import { useState } from 'react'
 import {
+  AlertTriangle,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   Clock3,
-  Download,
   FileText,
   FolderKanban,
+  Printer,
 } from 'lucide-react'
 
 type ReportTask = {
   title: string
   status: string
+  projectId: string
+  projectName: string
+  scheduledFor: string | null
 }
 
 type ReportProject = {
+  id: string
   name: string
+  progress: number
+  location?: string | null
 }
 
 type ReportUpdate = {
@@ -21,190 +30,688 @@ type ReportUpdate = {
   text: string
   type: string
   createdAt: string
+  projectId: string
 }
 
 type ReportsProps = {
   tasks: ReportTask[]
   projects: ReportProject[]
   updates: ReportUpdate[]
+  workspaceName: string
+  preparedBy: string
+  onOpenDailyLog?: () => void
 }
 
-function downloadReport({
+type RangeKey = 'all' | 'week' | 'month' | 'custom'
+
+type ReportData = {
+  projectLabel: string
+  periodLabel: string
+  projects: ReportProject[]
+  tasks: ReportTask[]
+  overdue: ReportTask[]
+  updates: ReportUpdate[]
+  planned: number
+  inProgress: number
+  completed: number
+  updateCounts: Record<string, number>
+}
+
+const rangeOptions: Array<{ id: RangeKey; label: string }> = [
+  { id: 'week', label: 'Last 7 days' },
+  { id: 'month', label: 'Last 30 days' },
+  { id: 'all', label: 'All time' },
+  { id: 'custom', label: 'Custom' },
+]
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }
+    return entities[character]
+  })
+}
+
+function formatDate(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString()
+}
+
+function todayValue(): string {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
+function parseDay(value: string): Date {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
+function formatDay(value: string): string {
+  if (!value) return ''
+  return parseDay(value).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
+function resolveRange(range: RangeKey, from: string, to: string) {
+  const now = new Date()
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
+
+  if (range === 'week' || range === 'month') {
+    const days = range === 'week' ? 6 : 29
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days)
+    return {
+      start,
+      end: endOfToday,
+      label: range === 'week' ? 'Last 7 days' : 'Last 30 days',
+    }
+  }
+
+  if (range === 'custom') {
+    const start = from ? parseDay(from) : null
+    const end = to ? new Date(parseDay(to).getTime() + 24 * 60 * 60 * 1000 - 1) : null
+    return {
+      start,
+      end,
+      label: `${from ? formatDay(from) : 'Start'} to ${to ? formatDay(to) : 'today'}`,
+    }
+  }
+
+  return { start: null, end: null, label: 'All time' }
+}
+
+function buildReportData(
+  { tasks, projects, updates }: Pick<ReportsProps, 'tasks' | 'projects' | 'updates'>,
+  projectId: string,
+  range: RangeKey,
+  from: string,
+  to: string,
+): ReportData {
+  const { start, end, label } = resolveRange(range, from, to)
+  const today = todayValue()
+
+  const inRange = (date: Date) => {
+    if (Number.isNaN(date.getTime())) return false
+    if (start && date < start) return false
+    if (end && date > end) return false
+    return true
+  }
+
+  const scopedProjects =
+    projectId === 'all' ? projects : projects.filter((project) => project.id === projectId)
+  const projectTasks =
+    projectId === 'all' ? tasks : tasks.filter((task) => task.projectId === projectId)
+  const projectUpdates =
+    projectId === 'all' ? updates : updates.filter((update) => update.projectId === projectId)
+
+  const hasRange = Boolean(start || end)
+  const rangeTasks = hasRange
+    ? projectTasks.filter(
+        (task) => task.scheduledFor && inRange(parseDay(task.scheduledFor)),
+      )
+    : projectTasks
+  const rangeUpdates = hasRange
+    ? projectUpdates.filter((update) => inRange(new Date(update.createdAt)))
+    : projectUpdates
+
+  const overdue = projectTasks.filter(
+    (task) =>
+      task.status !== 'Complete' && Boolean(task.scheduledFor && task.scheduledFor < today),
+  )
+
+  const updateCounts: Record<string, number> = {
+    Progress: 0,
+    'Delay or issue': 0,
+    'Safety note': 0,
+  }
+  rangeUpdates.forEach((update) => {
+    updateCounts[update.type] = (updateCounts[update.type] ?? 0) + 1
+  })
+
+  return {
+    projectLabel:
+      projectId === 'all' ? 'All projects' : (scopedProjects[0]?.name ?? 'Project'),
+    periodLabel: label,
+    projects: scopedProjects,
+    tasks: rangeTasks,
+    overdue,
+    updates: rangeUpdates,
+    planned: rangeTasks.filter((task) => task.status === 'Planned' || task.status === 'Next').length,
+    inProgress: rangeTasks.filter((task) => task.status === 'In progress').length,
+    completed: rangeTasks.filter((task) => task.status === 'Complete').length,
+    updateCounts,
+  }
+}
+
+function printReport(
+  data: ReportData,
+  workspaceName: string,
+  preparedBy: string,
+) {
+  const generatedAt = new Date()
+  const printWindow = window.open('', '_blank')
+
+  if (!printWindow) {
+    window.alert(
+      'Your browser blocked the report window. Allow pop-ups for SITEPULSE, then try again.',
+    )
+    return
+  }
+
+  printWindow.opener = null
+
+  const projectRows = data.projects.length
+    ? data.projects
+        .map(
+          (project) => `
+            <div class="project">
+              <div class="project-top">
+                <strong>${escapeHtml(project.name)}</strong>
+                <span>${Math.round(project.progress)}%</span>
+              </div>
+              ${project.location ? `<div class="project-loc">${escapeHtml(project.location)}</div>` : ''}
+              <div class="bar"><div class="bar-fill" style="width:${Math.max(0, Math.min(100, project.progress))}%"></div></div>
+            </div>`,
+        )
+        .join('')
+    : '<p class="empty">No projects recorded.</p>'
+
+  const overdueRows = data.overdue.length
+    ? data.overdue
+        .map(
+          (task) => `
+            <tr>
+              <td>${escapeHtml(task.title)}</td>
+              <td>${escapeHtml(task.projectName)}</td>
+              <td class="late">${task.scheduledFor ? escapeHtml(formatDay(task.scheduledFor)) : ''}</td>
+            </tr>`,
+        )
+        .join('')
+    : '<tr><td colspan="3" class="empty">No overdue tasks.</td></tr>'
+
+  const taskRows = data.tasks.length
+    ? data.tasks
+        .map(
+          (task) => `
+            <tr>
+              <td>${escapeHtml(task.title)}</td>
+              <td>${escapeHtml(task.projectName)}</td>
+              <td>${task.scheduledFor ? escapeHtml(formatDay(task.scheduledFor)) : 'Not scheduled'}</td>
+              <td><span class="status">${escapeHtml(task.status)}</span></td>
+            </tr>`,
+        )
+        .join('')
+    : '<tr><td colspan="4" class="empty">No tasks recorded for this period.</td></tr>'
+
+  const updateCards = data.updates.length
+    ? data.updates
+        .slice(0, 20)
+        .map(
+          (update) => `
+            <article class="update">
+              <p class="update-meta">${escapeHtml(update.type)} · ${escapeHtml(formatDate(update.createdAt))}</p>
+              <p>${escapeHtml(update.text)}</p>
+            </article>`,
+        )
+        .join('')
+    : '<p class="empty">No site updates recorded for this period.</p>'
+
+  const breakdown = `${data.updateCounts['Progress'] ?? 0} progress · ${data.updateCounts['Delay or issue'] ?? 0} delay or issue · ${data.updateCounts['Safety note'] ?? 0} safety note`
+
+  const reportHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SITEPULSE Report - ${escapeHtml(data.projectLabel)} - ${escapeHtml(generatedAt.toISOString().slice(0, 10))}</title>
+  <style>
+    :root { color-scheme: light; font-family: Arial, Helvetica, sans-serif; color: #172033; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f1f5f9; padding: 32px 18px; }
+    .page { max-width: 850px; margin: 0 auto; background: #fff; padding: 42px; border-radius: 18px; box-shadow: 0 12px 40px rgba(15, 23, 42, .10); }
+    .brand { color: #52720b; font-size: 12px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
+    h1 { margin: 10px 0 14px; font-size: 30px; letter-spacing: -.03em; }
+    .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; font-size: 13px; }
+    .meta span { color: #64748b; display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 2px; }
+    .summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 24px 0; }
+    .metric { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; }
+    .metric-label { color: #64748b; font-size: 11px; }
+    .metric-value { display: block; margin-top: 5px; font-size: 24px; font-weight: 700; }
+    .metric.alert .metric-value { color: #b91c1c; }
+    section { margin-top: 26px; }
+    h2 { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; font-size: 17px; }
+    .project { margin: 12px 0; break-inside: avoid; }
+    .project-top { display: flex; justify-content: space-between; font-size: 14px; }
+    .project-loc { color: #64748b; font-size: 12px; margin-top: 2px; }
+    .bar { height: 8px; border-radius: 999px; background: #e2e8f0; margin-top: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; background: #62e600; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 9px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; font-size: 13px; }
+    th { color: #64748b; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+    .late { color: #b91c1c; font-weight: 700; }
+    .status { display: inline-block; border-radius: 999px; background: #f1f5f9; padding: 4px 9px; font-size: 11px; font-weight: 700; }
+    .breakdown { color: #475569; font-size: 13px; margin: 0 0 10px; }
+    .update { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin: 10px 0; break-inside: avoid; }
+    .update p { margin: 0; line-height: 1.55; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .update .update-meta { color: #52720b; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 6px; }
+    .empty { color: #64748b; }
+    .footer { margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 12px; color: #94a3b8; font-size: 10px; }
+    @media (max-width: 600px) {
+      body { padding: 0; background: #fff; }
+      .page { padding: 24px 18px; border-radius: 0; box-shadow: none; }
+      .summary { grid-template-columns: repeat(2, 1fr); }
+      .meta { grid-template-columns: 1fr; }
+    }
+    @page { size: A4; margin: 16mm; }
+    @media print {
+      body { padding: 0; background: #fff; }
+      .page { max-width: none; padding: 0; border-radius: 0; box-shadow: none; }
+      .summary, .metric, .update, table, tr { break-inside: avoid; }
+      h2 { break-after: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div class="brand">SITEPULSE · Project report</div>
+      <h1>${escapeHtml(data.projectLabel)}</h1>
+      <div class="meta">
+        <div><span>Workspace</span>${escapeHtml(workspaceName)}</div>
+        <div><span>Period</span>${escapeHtml(data.periodLabel)}</div>
+        <div><span>Prepared by</span>${escapeHtml(preparedBy || 'Not specified')}</div>
+        <div><span>Generated</span>${escapeHtml(formatDate(generatedAt))}</div>
+      </div>
+    </header>
+
+    <div class="summary" aria-label="Report summary">
+      <div class="metric"><span class="metric-label">Total tasks</span><strong class="metric-value">${data.tasks.length}</strong></div>
+      <div class="metric"><span class="metric-label">Planned</span><strong class="metric-value">${data.planned}</strong></div>
+      <div class="metric"><span class="metric-label">In progress</span><strong class="metric-value">${data.inProgress}</strong></div>
+      <div class="metric"><span class="metric-label">Completed</span><strong class="metric-value">${data.completed}</strong></div>
+      <div class="metric ${data.overdue.length > 0 ? 'alert' : ''}"><span class="metric-label">Overdue</span><strong class="metric-value">${data.overdue.length}</strong></div>
+    </div>
+
+    <section>
+      <h2>Project progress</h2>
+      ${projectRows}
+    </section>
+
+    <section>
+      <h2>Overdue tasks</h2>
+      <table>
+        <thead><tr><th>Task</th><th>Project</th><th>Was due</th></tr></thead>
+        <tbody>${overdueRows}</tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Tasks</h2>
+      <table>
+        <thead><tr><th>Task</th><th>Project</th><th>Planned date</th><th>Status</th></tr></thead>
+        <tbody>${taskRows}</tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Site updates</h2>
+      <p class="breakdown">${escapeHtml(breakdown)}</p>
+      ${updateCards}
+    </section>
+
+    <footer class="footer">Generated by SITEPULSE</footer>
+  </main>
+  <script>
+    window.addEventListener('load', function () {
+      window.setTimeout(function () { window.print(); }, 300);
+    });
+  </script>
+</body>
+</html>`
+
+  printWindow.document.open()
+  printWindow.document.write(reportHtml)
+  printWindow.document.close()
+  printWindow.focus()
+}
+
+function Reports({
   tasks,
   projects,
   updates,
+  workspaceName,
+  preparedBy,
+  onOpenDailyLog,
 }: ReportsProps) {
-  const completed = tasks.filter((task) => task.status === 'Complete').length
-  const inProgress = tasks.filter(
-    (task) => task.status === 'In progress',
-  ).length
+  const [projectId, setProjectId] = useState('all')
+  const [range, setRange] = useState<RangeKey>('all')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
 
-  const lines = [
-    'SITEPULSE DAILY REPORT',
-    `Generated: ${new Date().toLocaleString()}`,
-    '',
-    `Projects: ${projects.length}`,
-    `Tasks: ${tasks.length}`,
-    `Completed tasks: ${completed}`,
-    `In-progress tasks: ${inProgress}`,
-    '',
-    'TASKS',
-    ...tasks.map((task) => `- [${task.status}] ${task.title}`),
-    '',
-    'RECENT SITE UPDATES',
-    ...(updates.length
-      ? updates
-          .slice(0, 10)
-          .map(
-            (update) =>
-              `- [${update.type}] ${new Date(update.createdAt).toLocaleString()}: ${update.text}`,
-          )
-      : ['- No site updates recorded.']),
-  ]
-
-  const file = new Blob([lines.join('\n')], {
-    type: 'text/plain;charset=utf-8',
-  })
-  const url = URL.createObjectURL(file)
-  const link = document.createElement('a')
-
-  link.href = url
-  link.download = `sitepulse-report-${new Date().toISOString().slice(0, 10)}.txt`
-  link.click()
-
-  URL.revokeObjectURL(url)
-}
-
-function Reports({ tasks, projects, updates }: ReportsProps) {
-  const completed = tasks.filter((task) => task.status === 'Complete').length
-  const inProgress = tasks.filter(
-    (task) => task.status === 'In progress',
-  ).length
-  const planned = tasks.filter(
-    (task) => task.status === 'Planned' || task.status === 'Next',
-  ).length
+  const data = buildReportData(
+    { tasks, projects, updates },
+    projectId,
+    range,
+    fromDate,
+    toDate,
+  )
 
   const completionPercent =
-    tasks.length === 0 ? 0 : Math.round((completed / tasks.length) * 100)
+    data.tasks.length === 0 ? 0 : Math.round((data.completed / data.tasks.length) * 100)
+
+  const cardBase = 'min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5'
 
   return (
-    <main className="mx-auto max-w-7xl px-5 py-7 lg:px-8 lg:py-10">
-      <section className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
+    <main className="mx-auto max-w-7xl px-4 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-10">
+      <section className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="min-w-0">
           <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-slate-500">
             Project overview
           </p>
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Reports
-          </h1>
-          <p className="mt-2 text-slate-600">
-            A quick summary of your current work and site updates.
+          <h1 className="text-2xl font-bold tracking-tight sm:text-4xl">Reports</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-600 sm:text-base">
+            {data.projectLabel} · {data.periodLabel}
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => downloadReport({ tasks, projects, updates })}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#101a2a] px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800"
+          onClick={() => printReport(data, workspaceName, preparedBy)}
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#101a2a] px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 sm:w-auto"
         >
-          <Download size={18} />
-          Download report
+          <Printer size={18} />
+          Print / Save as PDF
         </button>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+      <section className="mb-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
+          <label className="block text-sm font-semibold text-slate-700 lg:w-72">
+            Project
+            <select
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+              className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100 sm:min-h-0"
+            >
+              <option value="all">All projects</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div
+            role="group"
+            aria-label="Report period"
+            className="flex flex-1 flex-wrap gap-2"
+          >
+            {rangeOptions.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={range === option.id}
+                onClick={() => setRange(option.id)}
+                className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold transition sm:min-h-0 ${
+                  range === option.id
+                    ? 'bg-[#314b3d] text-white shadow-sm'
+                    : 'border border-[#e1e8dd] bg-[#f7f8f3] text-[#63705f] hover:bg-[#edf1e9]'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {range === 'custom' && (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:max-w-lg">
+            <label className="block text-sm font-semibold text-slate-700">
+              From
+              <input
+                type="date"
+                value={fromDate}
+                max={toDate || undefined}
+                onChange={(event) => setFromDate(event.target.value)}
+                className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal sm:min-h-0"
+              />
+            </label>
+            <label className="block text-sm font-semibold text-slate-700">
+              To
+              <input
+                type="date"
+                value={toDate}
+                min={fromDate || undefined}
+                onChange={(event) => setToDate(event.target.value)}
+                className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal sm:min-h-0"
+              />
+            </label>
+          </div>
+        )}
+        {range !== 'all' && (
+          <p className="mt-3 text-xs leading-5 text-slate-500">
+            Tasks are matched by their planned date, and site updates by the day they were
+            logged. Overdue tasks always show what is late as of today.
+          </p>
+        )}
+      </section>
+
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+        <div className={cardBase}>
+          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 sm:mb-4">
             <FolderKanban size={20} />
           </div>
-          <p className="text-sm text-slate-500">Projects</p>
-          <p className="mt-1 text-3xl font-bold">{projects.length}</p>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Projects</p>
+          <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.projects.length}</p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-800">
+        <div className={cardBase}>
+          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-800 sm:mb-4">
             <ClipboardList size={20} />
           </div>
-          <p className="text-sm text-slate-500">Planned / next tasks</p>
-          <p className="mt-1 text-3xl font-bold">{planned}</p>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Planned</p>
+          <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.planned}</p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-lime-100 text-lime-800">
+        <div className={cardBase}>
+          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-lime-100 text-lime-800 sm:mb-4">
             <Clock3 size={20} />
           </div>
-          <p className="text-sm text-slate-500">In progress</p>
-          <p className="mt-1 text-3xl font-bold">{inProgress}</p>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">In progress</p>
+          <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.inProgress}</p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+        <div className={cardBase}>
+          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 sm:mb-4">
             <CheckCircle2 size={20} />
           </div>
-          <p className="text-sm text-slate-500">Completed</p>
-          <p className="mt-1 text-3xl font-bold">{completed}</p>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Completed</p>
+          <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.completed}</p>
+        </div>
+
+        <div
+          className={`${cardBase} col-span-2 lg:col-span-1 ${
+            data.overdue.length > 0 ? 'border-red-200 bg-red-50/60' : ''
+          }`}
+        >
+          <div
+            className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl sm:mb-4 ${
+              data.overdue.length > 0 ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <AlertTriangle size={20} />
+          </div>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Overdue</p>
+          <p
+            className={`mt-1 text-2xl font-bold sm:text-3xl ${
+              data.overdue.length > 0 ? 'text-red-700' : ''
+            }`}
+          >
+            {data.overdue.length}
+          </p>
         </div>
       </section>
 
-      <section className="mt-5 grid gap-5 lg:grid-cols-[1fr_1.2fr]">
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-lime-100 text-lime-800">
-              <CheckCircle2 size={20} />
+      {data.overdue.length > 0 && (
+        <section className="mt-4 rounded-3xl border border-red-200 bg-white p-4 shadow-sm sm:p-6 lg:mt-5">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700">
+              <AlertTriangle size={20} />
             </div>
-            <div>
-              <h2 className="font-bold">Task completion</h2>
-              <p className="text-sm text-slate-500">
-                {completed} of {tasks.length} tasks complete
+            <div className="min-w-0">
+              <h2 className="font-bold">Overdue tasks</h2>
+              <p className="text-sm leading-5 text-slate-500">Planned dates that have already passed</p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {data.overdue.slice(0, 6).map((task, index) => (
+              <div
+                key={`${task.title}-${index}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">{task.title}</p>
+                  <p className="truncate text-xs text-slate-500">{task.projectName}</p>
+                </div>
+                <span className="text-xs font-semibold text-red-700">
+                  Due {task.scheduledFor ? formatDay(task.scheduledFor) : ''}
+                </span>
+              </div>
+            ))}
+            {data.overdue.length > 6 && (
+              <p className="text-xs text-slate-500">
+                and {data.overdue.length - 6} more in the printed report.
               </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="mt-4 grid gap-4 lg:mt-5 lg:grid-cols-[1fr_1.2fr] lg:gap-5">
+        <div className="space-y-4 lg:space-y-5">
+          <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-lime-100 text-lime-800">
+                <CheckCircle2 size={20} />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-bold">Task completion</h2>
+                <p className="text-sm leading-5 text-slate-500">
+                  {data.completed} of {data.tasks.length} tasks complete
+                </p>
+              </div>
             </div>
+
+            <div className="mt-6 h-3 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-lime-400 transition-all"
+                style={{ width: `${completionPercent}%` }}
+              />
+            </div>
+
+            <p className="mt-3 text-sm font-semibold text-slate-700">
+              {data.tasks.length === 0
+                ? 'No tasks in this view'
+                : `${completionPercent}% complete`}
+            </p>
           </div>
 
-          <div className="mt-6 h-3 overflow-hidden rounded-full bg-slate-100">
-            <div
-              className="h-full rounded-full bg-lime-400 transition-all"
-              style={{ width: `${completionPercent}%` }}
-            />
+          <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                <FolderKanban size={20} />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-bold">Project progress</h2>
+                <p className="text-sm leading-5 text-slate-500">Overall percent complete</p>
+              </div>
+            </div>
+            {data.projects.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">No projects yet.</p>
+            ) : (
+              <div className="space-y-4">
+                {data.projects.map((project) => (
+                  <div key={project.id}>
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate font-semibold text-slate-800">
+                        {project.name}
+                      </span>
+                      <span className="font-bold text-slate-900">{Math.round(project.progress)}%</span>
+                    </div>
+                    <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-lime-400"
+                        style={{ width: `${Math.max(0, Math.min(100, project.progress))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-
-          <p className="mt-3 text-sm font-semibold text-slate-700">
-            {completionPercent}% complete
-          </p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
               <FileText size={20} />
             </div>
-            <div>
-              <h2 className="font-bold">Recent site updates</h2>
-              <p className="text-sm text-slate-500">
-                {updates.length} update{updates.length === 1 ? '' : 's'} saved in this browser
+            <div className="min-w-0">
+              <h2 className="font-bold">Site updates</h2>
+              <p className="break-words text-sm leading-5 text-slate-500">
+                {data.updates.length} update{data.updates.length === 1 ? '' : 's'} in this view
               </p>
             </div>
           </div>
 
-          {updates.length > 0 ? (
+          <div className="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
+            <span className="rounded-full bg-lime-100 px-3 py-1.5 text-lime-800">
+              {data.updateCounts['Progress'] ?? 0} progress
+            </span>
+            <span className="rounded-full bg-amber-100 px-3 py-1.5 text-amber-800">
+              {data.updateCounts['Delay or issue'] ?? 0} delay or issue
+            </span>
+            <span className="rounded-full bg-sky-100 px-3 py-1.5 text-sky-800">
+              {data.updateCounts['Safety note'] ?? 0} safety note
+            </span>
+          </div>
+
+          {data.updates.length > 0 ? (
             <div className="space-y-3">
-              {updates.slice(0, 5).map((update) => (
-                <article
-                  key={update.id}
-                  className="rounded-xl bg-slate-50 p-4"
-                >
-                  <p className="text-xs font-semibold uppercase tracking-wide text-lime-800">
-                    {update.type} ·{' '}
-                    {new Date(update.createdAt).toLocaleString()}
+              {data.updates.slice(0, 5).map((update) => (
+                <article key={update.id} className="rounded-xl bg-slate-50 p-3.5 sm:p-4">
+                  <p className="break-words text-xs font-semibold leading-5 uppercase tracking-wide text-lime-800">
+                    {update.type} · {new Date(update.createdAt).toLocaleString()}
                   </p>
-                  <p className="mt-2 text-sm leading-6 text-slate-700">
+                  <p className="mt-2 break-words text-sm leading-6 text-slate-700">
                     {update.text}
                   </p>
                 </article>
               ))}
+              {onOpenDailyLog && (
+                <button
+                  type="button"
+                  onClick={onOpenDailyLog}
+                  className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-slate-800 hover:text-lime-800 sm:min-h-0"
+                >
+                  View all in daily log <ChevronRight size={16} />
+                </button>
+              )}
             </div>
           ) : (
-            <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-              No site updates yet. Add an update from the Today screen to see it here.
+            <p className="rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
+              No site updates for this view. Try another period or add an update from the dashboard.
             </p>
           )}
         </div>
