@@ -26,6 +26,9 @@ type LandingPageProps = {
   isInstalled: boolean
 }
 
+// Signed Android APK served from public/downloads/SitePulse.apk
+const APK_URL = '/downloads/SitePulse.apk'
+
 const marqueeItems = [
   { icon: Building2, label: 'Project progress' },
   { icon: CalendarDays, label: 'Tasks for the day' },
@@ -233,6 +236,16 @@ function LandingPage({
                 <a href="#daily-flow" onClick={closeMenu} className="rounded-xl px-3 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">A day on site</a>
                 <a href="#how-it-works" onClick={closeMenu} className="rounded-xl px-3 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Getting started</a>
                 <a href="#faq" onClick={closeMenu} className="rounded-xl px-3 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">FAQ</a>
+                {!isInstalled && (
+                  <a
+                    href={APK_URL}
+                    download="SitePulse.apk"
+                    onClick={closeMenu}
+                    className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <Download size={16} /> Download Android app
+                  </a>
+                )}
                 <button type="button" onClick={() => { closeMenu(); handleInstall() }} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
                   {isInstalled ? <CheckCircle2 size={16} /> : <Download size={16} />}
                   {isInstalled ? 'SITEPULSE installed' : 'Install app'}
@@ -280,6 +293,23 @@ function LandingPage({
                 Log in
               </button>
             </div>
+
+            {!isInstalled && (
+              <div className="mt-4 max-w-lg">
+                <a
+                  href={APK_URL}
+                  download="SitePulse.apk"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-2xl border border-[#101a2a]/10 bg-white/70 px-5 py-3 text-sm font-bold text-[#101a2a] shadow-sm backdrop-blur-xl transition hover:-translate-y-0.5 hover:bg-white"
+                >
+                  <Download size={17} />
+                  Download Android app (APK)
+                </a>
+                <p className="mt-2 text-xs leading-5 text-slate-500">
+                  Android: tap “Download anyway”, then open the file and allow installs from this source if asked.
+                  iPhone: open this page in Safari, tap Share, then “Add to Home Screen”.
+                </p>
+              </div>
+            )}
 
             <div className="mt-7 flex items-center gap-3 text-sm text-slate-500">
               <span className="flex -space-x-2" aria-hidden="true">
@@ -514,7 +544,7 @@ function LandingPage({
               { question: 'What can I manage in SITEPULSE?', answer: 'Keep project tasks, progress, crew and equipment assignments, and daily site updates together. Updates can cover progress, delays, or safety notes.' },
               { question: 'How do I get started?', answer: 'Create an account, set up a workspace, and add a project. Then you can organize tasks and record site updates against that project.' },
               { question: 'Can my team use it together?', answer: 'Yes. Invite teammates to your workspace and choose an available role, such as admin, engineer, or viewer, to match their responsibilities.' },
-              { question: 'Can I use SITEPULSE on my phone?', answer: 'Yes. Open SITEPULSE in your mobile browser. If an install prompt is available, use it; otherwise, use your browser’s Add to Home Screen option after the site is deployed over HTTPS.' },
+              { question: 'Can I use SITEPULSE on my phone?', answer: 'Yes. On Android, download the app from this page and install it. On iPhone, open SITEPULSE in Safari, tap Share, then “Add to Home Screen”. You can also use it directly in any mobile browser.' },
               { question: 'Can I manage more than one project?', answer: 'Yes. A workspace can hold multiple projects, with tasks and site updates attached to the relevant project.' },
             ].map(({ question, answer }, index) => (
               <details key={question} data-reveal="" data-reveal-delay={index % 3} className="sitepulse-reveal group rounded-2xl border border-white/90 bg-white/70 shadow-[0_18px_46px_-36px_rgba(16,26,42,.45)] backdrop-blur-xl transition duration-300 open:bg-white/95 open:shadow-[0_20px_55px_-35px_rgba(16,26,42,.35)]">
@@ -562,6 +592,9 @@ function LandingPage({
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm font-semibold text-slate-500">
             <button type="button" onClick={onLogin} className="hover:text-[#101a2a]">Log in</button>
             <button type="button" onClick={onGetStarted} className="hover:text-[#101a2a]">Get started</button>
+            {!isInstalled && (
+              <a href={APK_URL} download="SitePulse.apk" className="hover:text-[#101a2a]">Android app</a>
+            )}
             <a href="/privacy-policy.html" className="hover:text-[#101a2a]">Privacy policy</a>
             <a href="/terms-and-conditions.html" className="hover:text-[#101a2a]">Terms</a>
           </div>
