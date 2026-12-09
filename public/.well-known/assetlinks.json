@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.sitepulse_topaz.twa",
+      "sha256_cert_fingerprints": [
+        "C0:B5:81:C0:9B:F0:1B:AD:82:F5:CE:31:E0:98:D0:CF:63:06:88:13:E8:99:64:90:A2:BA:4F:BC:D4:19:DA:9F"
+      ]
+    }
+  }
+]
