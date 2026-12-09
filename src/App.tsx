@@ -418,11 +418,23 @@ function WorkspaceChooser({
   )
 }
 
+function isRunningAsInstalledApp() {
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches === true ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    new URLSearchParams(window.location.search).get('source') === 'app'
+  )
+}
+
+function firstPublicView(): PublicEntryView {
+  if (window.location.hash.includes('type=recovery')) return 'sign-in'
+  return isRunningAsInstalledApp() ? 'sign-in' : 'landing'
+}
+
 function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus>('checking')
-  const [publicEntryView, setPublicEntryView] = useState<PublicEntryView>(() =>
-    window.location.hash.includes('type=recovery') ? 'sign-in' : 'landing',
-  )
+   const [publicEntryView, setPublicEntryView] =
+    useState<PublicEntryView>(firstPublicView)
   const [installPrompt, setInstallPrompt] = useState<PwaInstallPromptEvent | null>(null)
   const [isAppInstalled, setIsAppInstalled] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
@@ -592,9 +604,7 @@ function App() {
         setWorkspaces([])
         setSelectedProject(null)
         setActivePage('today')
-        setPublicEntryView(
-          window.location.hash.includes('type=recovery') ? 'sign-in' : 'landing',
-        )
+               setPublicEntryView(firstPublicView())
       }
     })
 
