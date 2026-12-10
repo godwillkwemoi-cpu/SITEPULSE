@@ -7,7 +7,8 @@ import {
   Clock3,
   FileText,
   FolderKanban,
-  Printer,
+    Printer,
+  Share2,
 } from 'lucide-react'
 
 type ReportTask = {
@@ -42,7 +43,7 @@ type ReportsProps = {
   onOpenDailyLog?: () => void
 }
 
-type RangeKey = 'all' | 'week' | 'month' | 'custom'
+type RangeKey = 'all' | 'today' | 'week' | 'month' | 'custom'
 
 type ReportData = {
   projectLabel: string
@@ -58,6 +59,7 @@ type ReportData = {
 }
 
 const rangeOptions: Array<{ id: RangeKey; label: string }> = [
+  { id: 'today', label: 'Today' },
   { id: 'week', label: 'Last 7 days' },
   { id: 'month', label: 'Last 30 days' },
   { id: 'all', label: 'All time' },
@@ -105,7 +107,15 @@ function formatDay(value: string): string {
 
 function resolveRange(range: RangeKey, from: string, to: string) {
   const now = new Date()
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
+
+  if (range === 'today') {
+    return {
+      start: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+      end: endOfToday,
+      label: `Today, ${formatDay(todayValue())}`,
+    }
+  }
 
   if (range === 'week' || range === 'month') {
     const days = range === 'week' ? 6 : 29
@@ -385,6 +395,64 @@ function printReport(
   printWindow.focus()
 }
 
+function buildShareText(data: ReportData, workspaceName: string, preparedBy: string): string {
+  const lines: string[] = [
+    '*SITEPULSE report*',
+    `${data.projectLabel} · ${data.periodLabel}`,
+    workspaceName,
+  ]
+  if (preparedBy) lines.push(`Prepared by: ${preparedBy}`)
+
+  lines.push(
+    '',
+    `*Tasks:* ${data.tasks.length} total · ${data.planned} planned · ${data.inProgress} in progress · ${data.completed} completed · ${data.overdue.length} overdue`,
+  )
+
+  if (data.projects.length > 0) {
+    lines.push('', '*Project progress*')
+    data.projects.forEach((project) => {
+      lines.push(`• ${project.name}: ${Math.round(project.progress)}%`)
+    })
+  }
+
+  if (data.overdue.length > 0) {
+    lines.push('', '*Overdue tasks*')
+    data.overdue.slice(0, 8).forEach((task) => {
+      lines.push(`• ${task.title} (${task.projectName})`)
+    })
+  }
+
+  lines.push('', `*Site updates* (${data.updates.length})`)
+  if (data.updates.length === 0) {
+    lines.push('No site updates recorded.')
+  } else {
+    data.updates.slice(0, 10).forEach((update) => {
+      lines.push(`• [${update.type}] ${update.text}`)
+    })
+    if (data.updates.length > 10) {
+      lines.push(`…and ${data.updates.length - 10} more in SITEPULSE.`)
+    }
+  }
+
+  return lines.join('\n')
+}
+
+async function shareReport(data: ReportData, workspaceName: string, preparedBy: string) {
+  const text = buildShareText(data, workspaceName, preparedBy)
+  const title = `SITEPULSE report · ${data.projectLabel}`
+
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, text })
+      return
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+    }
+  }
+
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+}
+
 function Reports({
   tasks,
   projects,
@@ -394,7 +462,7 @@ function Reports({
   onOpenDailyLog,
 }: ReportsProps) {
   const [projectId, setProjectId] = useState('all')
-  const [range, setRange] = useState<RangeKey>('all')
+    const [range, setRange] = useState<RangeKey>('today')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
 
@@ -424,14 +492,24 @@ function Reports({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => printReport(data, workspaceName, preparedBy)}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#101a2a] px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 sm:w-auto"
-        >
-          <Printer size={18} />
-          Print / Save as PDF
-        </button>
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <button
+            type="button"
+            onClick={() => void shareReport(data, workspaceName, preparedBy)}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-lime-300 sm:w-auto"
+          >
+            <Share2 size={18} />
+            Share report
+          </button>
+          <button
+            type="button"
+            onClick={() => printReport(data, workspaceName, preparedBy)}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#101a2a] px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 sm:w-auto"
+          >
+            <Printer size={18} />
+            Print / Save as PDF
+          </button>
+        </div>
       </section>
 
       <section className="mb-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
