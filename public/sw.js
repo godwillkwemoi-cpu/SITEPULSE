@@ -1,16 +1,79 @@
-// SITEPULSE service worker.
-// It makes the app installable and never caches pages, so every Vercel
-// deploy shows up right away.
+// SITEPULSE service worker: opens offline, stays fresh when online.
+const CACHE = 'sitepulse-v1' // bump this if you ever need to force a reset
+const SHELL = ['/', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
-self.addEventListener('install', () => {
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => {}),
+  )
   self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  )
 })
 
+function networkFirst(request, fallbackUrl, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(async () => {
+      const cached = (await caches.match(request)) || (fallbackUrl && (await caches.match(fallbackUrl)))
+      if (cached) resolve(cached)
+    }, timeoutMs)
+
+    fetch(request)
+      .then((response) => {
+        clearTimeout(timer)
+        if (response.ok) {
+          const copy = response.clone()
+          caches.open(CACHE).then((cache) => cache.put(request, copy))
+        }
+        resolve(response)
+      })
+      .catch(async () => {
+        clearTimeout(timer)
+        const cached = (await caches.match(request)) || (fallbackUrl && (await caches.match(fallbackUrl)))
+        resolve(cached || Response.error())
+      })
+  })
+}
+
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return
-  event.respondWith(fetch(event.request))
+  const { request } = event
+  if (request.method !== 'GET') return
+
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin) return // leave Supabase etc. alone
+  if (url.pathname.startsWith('/downloads/') || url.pathname.startsWith('/.well-known/')) return
+
+  // Page loads: network first, fall back to the saved app shell
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirst(request, '/'))
+    return
+  }
+
+  // Hashed build files: cache first (they never change under the same name)
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((response) => {
+            if (response.ok) {
+              const copy = response.clone()
+              caches.open(CACHE).then((cache) => cache.put(request, copy))
+            }
+            return response
+          }),
+      ),
+    )
+    return
+  }
+
+  // Everything else on your site (images, icons): network first
+  event.respondWith(networkFirst(request))
 })
