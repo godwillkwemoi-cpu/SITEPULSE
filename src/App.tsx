@@ -448,6 +448,35 @@ function writeCache(key: string, value: unknown) {
   }
 }
 
+type PendingUpdate = {
+  localId: string
+  organizationId: string
+  projectId: string
+  updateType: string
+  body: string
+  createdAt: string
+}
+
+const PENDING_UPDATES_KEY = 'sitepulse.pending.updates'
+
+function readPendingUpdates(): PendingUpdate[] {
+  try {
+    const raw = localStorage.getItem(PENDING_UPDATES_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? (parsed as PendingUpdate[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writePendingUpdates(list: PendingUpdate[]) {
+  try {
+    localStorage.setItem(PENDING_UPDATES_KEY, JSON.stringify(list))
+  } catch {
+    // Storage unavailable.
+  }
+}
+
 const WORKSPACE_CACHE_KEY = 'sitepulse.cache.workspaces'
 
 function readCachedWorkspaces(userId: string): Workspace[] {
@@ -575,7 +604,74 @@ function App() {
   const [memberActionUserId, setMemberActionUserId] = useState<string | null>(null)
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
   const notificationsRef = useRef<HTMLDivElement | null>(null)
-  const [readNotificationIds, setReadNotificationIds] = useState<string[]>([])
+    const [readNotificationIds, setReadNotificationIds] = useState<string[]>([])
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
+  const [pendingUpdates, setPendingUpdates] = useState<PendingUpdate[]>(readPendingUpdates)
+  const isSyncingRef = useRef(false)
+
+  async function syncPendingUpdates() {
+    if (isSyncingRef.current || !navigator.onLine) return
+    const queue = readPendingUpdates()
+    if (queue.length === 0) return
+
+    isSyncingRef.current = true
+    const remaining: PendingUpdate[] = []
+    for (const item of queue) {
+      try {
+        await createSiteUpdate({
+          organizationId: item.organizationId,
+          projectId: item.projectId,
+          updateType: item.updateType,
+          body: item.body,
+        })
+      } catch {
+        remaining.push(item)
+      }
+    }
+    writePendingUpdates(remaining)
+    setPendingUpdates(remaining)
+    isSyncingRef.current = false
+
+    const workspaceId = selectedWorkspace?.id
+    if (workspaceId && remaining.length < queue.length) {
+      try {
+        const records = await loadSiteUpdates(workspaceId)
+        writeCache(`updates.${workspaceId}`, records)
+        setUpdates(
+          records.map((record) =>
+            fromSupabaseUpdate(
+              record,
+              projects.find((project) => project.id === record.project_id)?.name ?? 'Project',
+            ),
+          ),
+        )
+      } catch {
+        // The next normal load will refresh the list.
+      }
+    }
+  }
+
+  const syncRef = useRef(syncPendingUpdates)
+  syncRef.current = syncPendingUpdates
+
+  useEffect(() => {
+    function goOnline() {
+      setIsOnline(true)
+      void syncRef.current()
+    }
+    function goOffline() {
+      setIsOnline(false)
+    }
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    void syncRef.current()
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [selectedWorkspace?.id])
 
   const currentRole = selectedWorkspace?.role
   const canManageWorkspace = currentRole === 'owner' || currentRole === 'admin'
@@ -1489,6 +1585,40 @@ function App() {
 
     if (!body || !updateProject || !workspace) {
       setSiteUpdateError('Enter the update and choose a project.')
+      return
+    }
+
+     if (!navigator.onLine) {
+      const pending: PendingUpdate = {
+        localId: `pending-${Date.now()}`,
+        organizationId: workspace.id,
+        projectId: updateProject.id,
+        updateType,
+        body,
+        createdAt: new Date().toISOString(),
+      }
+      const nextQueue = [...readPendingUpdates(), pending]
+      writePendingUpdates(nextQueue)
+      setPendingUpdates(nextQueue)
+      setUpdates((currentUpdates) => [
+        {
+          id: pending.localId,
+          text: body,
+          type:
+            updateType === 'delay_or_issue'
+              ? 'Delay or issue'
+              : updateType === 'safety_note'
+                ? 'Safety note'
+                : 'Progress',
+          createdAt: pending.createdAt,
+          projectId: updateProject.id,
+          projectName: updateProject.name,
+        },
+        ...currentUpdates,
+      ])
+      setUpdateText('')
+      setUpdateType('progress')
+      setIsUpdateOpen(false)
       return
     }
 
@@ -2426,11 +2556,24 @@ function App() {
             <Building2 size={15} className="text-lime-700" />
             {selectedWorkspace.name}
           </p>
-          <p className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800 sm:text-xs">
-            <CheckCircle2 size={15} />
-            <span className="sm:hidden">Synced</span>
-            <span className="hidden sm:inline">Workspace data is synced</span>
-          </p>
+          {!isOnline ? (
+            <p className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900 sm:text-xs">
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              <span className="sm:hidden">Offline</span>
+              <span className="hidden sm:inline">Offline · showing saved data</span>
+            </p>
+          ) : pendingUpdates.length > 0 ? (
+            <p className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-semibold text-sky-900 sm:text-xs">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />
+              Syncing {pendingUpdates.length} {pendingUpdates.length === 1 ? 'update' : 'updates'}…
+            </p>
+          ) : (
+            <p className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800 sm:text-xs">
+              <CheckCircle2 size={15} />
+              <span className="sm:hidden">Synced</span>
+              <span className="hidden sm:inline">Workspace data is synced</span>
+            </p>
+          )}
         </div>
       </div>
 
