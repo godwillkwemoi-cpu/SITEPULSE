@@ -431,6 +431,23 @@ function firstPublicView(): PublicEntryView {
   return isRunningAsInstalledApp() ? 'sign-in' : 'landing'
 }
 
+function readCache<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(`sitepulse.cache.${key}`)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch {
+    return null
+  }
+}
+
+function writeCache(key: string, value: unknown) {
+  try {
+    localStorage.setItem(`sitepulse.cache.${key}`, JSON.stringify(value))
+  } catch {
+    // Storage unavailable; the app still works online.
+  }
+}
+
 const WORKSPACE_CACHE_KEY = 'sitepulse.cache.workspaces'
 
 function readCachedWorkspaces(userId: string): Workspace[] {
@@ -815,10 +832,18 @@ function App() {
         const loadedProjects = await loadProjects(workspaceId)
         if (cancelled) return
 
+            writeCache(`projects.${workspaceId}`, loadedProjects)
         setProjects(loadedProjects)
         setProjectsStatus('ready')
       } catch (error) {
         if (cancelled) return
+
+        const cachedProjects = readCache<Project[]>(`projects.${workspaceId}`)
+        if (cachedProjects) {
+          setProjects(cachedProjects)
+          setProjectsStatus('ready')
+          return
+        }
 
         setProjectsError(
           error instanceof Error
@@ -852,9 +877,10 @@ function App() {
       setTaskError('')
 
       try {
-        const loadedTasks = await loadTasks(organizationId)
+            const loadedTasks = await loadTasks(organizationId)
         if (cancelled) return
 
+        writeCache(`tasks.${organizationId}`, loadedTasks)
         setTasks(
           loadedTasks.map((task) => {
             const projectName =
@@ -865,7 +891,20 @@ function App() {
           }),
         )
       } catch (error) {
-        if (cancelled) return
+          if (cancelled) return
+
+        const cachedTasks = readCache<SupabaseTask[]>(`tasks.${organizationId}`)
+        if (cachedTasks) {
+          setTasks(
+            cachedTasks.map((task) =>
+              fromSupabaseTask(
+                task,
+                projects.find((project) => project.id === task.project_id)?.name ?? 'Project',
+              ),
+            ),
+          )
+          return
+        }
 
         setTaskError(
           error instanceof Error
@@ -901,6 +940,7 @@ function App() {
         const records = await loadSiteUpdates(organizationId)
         if (cancelled) return
 
+        writeCache(`updates.${organizationId}`, records)
         setUpdates(
           records.map((record) => {
             const projectName =
@@ -911,7 +951,20 @@ function App() {
           }),
         )
       } catch (error) {
-        if (cancelled) return
+                if (cancelled) return
+
+        const cachedUpdates = readCache<SiteUpdateRecord[]>(`updates.${organizationId}`)
+        if (cachedUpdates) {
+          setUpdates(
+            cachedUpdates.map((record) =>
+              fromSupabaseUpdate(
+                record,
+                projects.find((project) => project.id === record.project_id)?.name ?? 'Project',
+              ),
+            ),
+          )
+          return
+        }
 
         setSiteUpdateError(
           error instanceof Error
@@ -952,11 +1005,20 @@ function App() {
           loadEquipment(organizationId),
         ])
 
-        if (cancelled) return
+                if (cancelled) return
+        writeCache(`crew.${organizationId}`, loadedCrew)
+        writeCache(`equipment.${organizationId}`, loadedEquipment)
         setCrewMembers(loadedCrew)
         setEquipment(loadedEquipment)
       } catch (error) {
         if (cancelled) return
+        const cachedCrew = readCache<CrewMember[]>(`crew.${organizationId}`)
+        const cachedEquipment = readCache<EquipmentRecord[]>(`equipment.${organizationId}`)
+        if (cachedCrew && cachedEquipment) {
+          setCrewMembers(cachedCrew)
+          setEquipment(cachedEquipment)
+          return
+        }
         setResourcesError(
           error instanceof Error
             ? error.message
