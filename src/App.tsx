@@ -431,6 +431,26 @@ function firstPublicView(): PublicEntryView {
   return isRunningAsInstalledApp() ? 'sign-in' : 'landing'
 }
 
+const WORKSPACE_CACHE_KEY = 'sitepulse.cache.workspaces'
+
+function readCachedWorkspaces(userId: string): Workspace[] {
+  try {
+    const raw = localStorage.getItem(`${WORKSPACE_CACHE_KEY}.${userId}`)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? (parsed as Workspace[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeCachedWorkspaces(userId: string, list: Workspace[]) {
+  try {
+    localStorage.setItem(`${WORKSPACE_CACHE_KEY}.${userId}`, JSON.stringify(list))
+  } catch {
+    // Storage unavailable; the app still works online.
+  }
+}
+
 function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus>('checking')
    const [publicEntryView, setPublicEntryView] =
@@ -615,21 +635,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    const existingManifest = document.querySelector<HTMLLinkElement>(
-      'link[rel="manifest"]',
-    )
-    const manifestLink = existingManifest ?? document.createElement('link')
-    manifestLink.rel = 'manifest'
-    manifestLink.href = '/sitepulse.webmanifest'
-    if (!existingManifest) document.head.appendChild(manifestLink)
-
-    const existingThemeColor = document.querySelector<HTMLMetaElement>(
-      'meta[name="theme-color"]',
-    )
-    const themeColor = existingThemeColor ?? document.createElement('meta')
-    themeColor.name = 'theme-color'
-    themeColor.content = '#101a2a'
-    if (!existingThemeColor) document.head.appendChild(themeColor)
+   
 
     setIsAppInstalled(
       window.matchMedia?.('(display-mode: standalone)').matches ?? false,
@@ -675,23 +681,40 @@ function App() {
       setWorkspaceStatus('checking')
       setWorkspaceError('')
 
-      const { data: userData, error: userError } = await supabase.auth.getUser()
-if (cancelled) return
+      const { data: sessionData } = await supabase.auth.getSession()
+      if (cancelled) return
 
-if (userError || !userData.user) {
-  setWorkspaceError(userError?.message ?? 'Could not confirm your account.')
-  setWorkspaceStatus('error')
-  return
-}
+      const sessionUser = sessionData.session?.user
+      if (!sessionUser) {
+        setWorkspaceError('Could not confirm your account.')
+        setWorkspaceStatus('error')
+        return
+      }
+      const userId = sessionUser.id
 
-const { data: membershipRows, error: membershipError } = await supabase
-  .from('organization_members')
-  .select('organization_id, role')
-  .eq('user_id', userData.user.id)
+      function openFromCache(): boolean {
+        const cached = readCachedWorkspaces(userId)
+        if (cached.length === 0) return false
+        setWorkspaces(cached)
+        if (cached.length === 1) {
+          setSelectedWorkspace(cached[0])
+          setWorkspaceStatus('ready')
+        } else {
+          setSelectedWorkspace(null)
+          setWorkspaceStatus('choose')
+        }
+        return true
+      }
+
+      const { data: membershipRows, error: membershipError } = await supabase
+        .from('organization_members')
+        .select('organization_id, role')
+        .eq('user_id', userId)
 
       if (cancelled) return
 
-      if (membershipError) {
+            if (membershipError) {
+        if (openFromCache()) return
         setWorkspaceError(membershipError.message)
         setWorkspaceStatus('error')
         return
@@ -720,7 +743,8 @@ const { data: membershipRows, error: membershipError } = await supabase
 
       if (cancelled) return
 
-      if (organizationError) {
+            if (organizationError) {
+        if (openFromCache()) return
         setWorkspaceError(organizationError.message)
         setWorkspaceStatus('error')
         return
@@ -751,6 +775,7 @@ const { data: membershipRows, error: membershipError } = await supabase
         return
       }
 
+      writeCachedWorkspaces(userId, loadedWorkspaces)
       setWorkspaces(loadedWorkspaces)
 
       if (loadedWorkspaces.length === 1) {
