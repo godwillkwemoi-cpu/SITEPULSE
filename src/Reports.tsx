@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { jsPDF } from 'jspdf'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -437,10 +438,153 @@ function buildShareText(data: ReportData, workspaceName: string, preparedBy: str
   return lines.join('\n')
 }
 
+function buildReportPdf(data: ReportData, workspaceName: string, preparedBy: string): Blob {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' })
+  const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
+  const margin = 40
+  const maxWidth = pageWidth - margin * 2
+  let y = margin
+
+  function ensureSpace(height: number) {
+    if (y + height > pageHeight - margin) {
+      doc.addPage()
+      y = margin
+    }
+  }
+
+  function write(
+    text: string,
+    options: { size?: number; bold?: boolean; color?: [number, number, number]; gap?: number } = {},
+  ) {
+    const size = options.size ?? 10
+    doc.setFont('helvetica', options.bold ? 'bold' : 'normal')
+    doc.setFontSize(size)
+    const [r, g, b] = options.color ?? [23, 32, 51]
+    doc.setTextColor(r, g, b)
+    const lines = doc.splitTextToSize(text, maxWidth) as string[]
+    const lineHeight = size * 1.4
+    lines.forEach((line) => {
+      ensureSpace(lineHeight)
+      doc.text(line, margin, y)
+      y += lineHeight
+    })
+    y += options.gap ?? 4
+  }
+
+  function heading(text: string) {
+    y += 8
+    ensureSpace(30)
+    write(text, { size: 13, bold: true, gap: 2 })
+    doc.setDrawColor(226, 232, 240)
+    doc.line(margin, y, pageWidth - margin, y)
+    y += 8
+  }
+
+  write('SITEPULSE - PROJECT REPORT', { size: 9, bold: true, color: [82, 114, 11], gap: 6 })
+  write(data.projectLabel, { size: 22, bold: true, gap: 8 })
+  write(`Workspace: ${workspaceName}`, { color: [71, 85, 105], gap: 1 })
+  write(`Period: ${data.periodLabel}`, { color: [71, 85, 105], gap: 1 })
+  write(`Prepared by: ${preparedBy || 'Not specified'}`, { color: [71, 85, 105], gap: 1 })
+  write(`Generated: ${formatDate(new Date())}`, { color: [71, 85, 105], gap: 8 })
+
+  heading('Summary')
+  write(
+    `Total tasks: ${data.tasks.length}   Planned: ${data.planned}   In progress: ${data.inProgress}   Completed: ${data.completed}   Overdue: ${data.overdue.length}`,
+  )
+
+  heading('Project progress')
+  if (data.projects.length === 0) {
+    write('No projects recorded.', { color: [100, 116, 139] })
+  } else {
+    data.projects.forEach((project) => {
+      write(
+        `${project.name}${project.location ? ` (${project.location})` : ''}: ${Math.round(project.progress)}%`,
+      )
+      ensureSpace(12)
+      const barWidth = Math.min(maxWidth, 300)
+      doc.setFillColor(226, 232, 240)
+      doc.rect(margin, y - 2, barWidth, 6, 'F')
+      doc.setFillColor(98, 230, 0)
+      doc.rect(margin, y - 2, (barWidth * Math.max(0, Math.min(100, project.progress))) / 100, 6, 'F')
+      y += 14
+    })
+  }
+
+  heading('Overdue tasks')
+  if (data.overdue.length === 0) {
+    write('No overdue tasks.', { color: [100, 116, 139] })
+  } else {
+    data.overdue.forEach((task) => {
+      write(
+        `- ${task.title} (${task.projectName}) - was due ${task.scheduledFor ? formatDay(task.scheduledFor) : ''}`,
+        { color: [185, 28, 28] },
+      )
+    })
+  }
+
+  heading('Tasks')
+  if (data.tasks.length === 0) {
+    write('No tasks recorded for this period.', { color: [100, 116, 139] })
+  } else {
+    data.tasks.forEach((task) => {
+      write(
+        `- ${task.title} (${task.projectName}) - ${task.status}${task.scheduledFor ? `, planned ${formatDay(task.scheduledFor)}` : ''}`,
+      )
+    })
+  }
+
+  heading(`Site updates (${data.updates.length})`)
+  write(
+    `${data.updateCounts['Progress'] ?? 0} progress, ${data.updateCounts['Delay or issue'] ?? 0} delay or issue, ${data.updateCounts['Safety note'] ?? 0} safety note`,
+    { color: [71, 85, 105], gap: 8 },
+  )
+  if (data.updates.length === 0) {
+    write('No site updates recorded for this period.', { color: [100, 116, 139] })
+  } else {
+    data.updates.forEach((update) => {
+      write(`${update.type.toUpperCase()} - ${formatDate(update.createdAt)}`, {
+        size: 8,
+        bold: true,
+        color: [82, 114, 11],
+        gap: 1,
+      })
+      write(update.text, { gap: 8 })
+    })
+  }
+
+  return doc.output('blob')
+}
+
 async function shareReport(data: ReportData, workspaceName: string, preparedBy: string) {
-  const text = buildShareText(data, workspaceName, preparedBy)
   const title = `SITEPULSE report · ${data.projectLabel}`
 
+  try {
+    const blob = buildReportPdf(data, workspaceName, preparedBy)
+    const fileName = `SITEPULSE-report-${todayValue()}.pdf`
+    const file = new File([blob], fileName, { type: 'application/pdf' })
+
+    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title })
+      return
+    }
+
+    // Browsers that cannot share files (most desktops): download the PDF instead.
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000)
+    return
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+  }
+
+  // Last resort: share the text summary.
+  const text = buildShareText(data, workspaceName, preparedBy)
   if (typeof navigator.share === 'function') {
     try {
       await navigator.share({ title, text })
@@ -449,7 +593,6 @@ async function shareReport(data: ReportData, workspaceName: string, preparedBy: 
       if (error instanceof DOMException && error.name === 'AbortError') return
     }
   }
-
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
 }
 
@@ -499,7 +642,7 @@ function Reports({
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-lime-300 sm:w-auto"
           >
             <Share2 size={18} />
-            Share report
+                        Share as PDF
           </button>
           <button
             type="button"
