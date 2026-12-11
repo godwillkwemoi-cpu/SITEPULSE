@@ -32,6 +32,3 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-setTimeout(() => {
-  throw new Error('Sentry test from SitePulse')
-}, 3000)
