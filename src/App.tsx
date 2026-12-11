@@ -5,6 +5,7 @@ import DailyLog from './DailyLog'
 import ProjectDetails from './ProjectDetails'
 import Reports from './Reports'
 import LoadingSkeleton from './LoadingSkeleton'
+import PhotoGrid from './PhotoGrid'
 import { createProject, loadProjects, type Project } from './lib/projects'
 import {
   createTask,
@@ -2961,6 +2962,7 @@ function App() {
                         <p className="mt-2 text-sm leading-6 text-slate-700">
                           {update.text}
                         </p>
+                        <PhotoGrid paths={update.photoPaths} />
                       </div>
                     ))}
                   </div>
