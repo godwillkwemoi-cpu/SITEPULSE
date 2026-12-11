@@ -4389,93 +4389,9 @@ function App() {
                   </select>
                 </label>
 
-                <div>
-                  <label className="block text-sm font-medium">
-                    Photos (optional, up to {MAX_PHOTOS_PER_UPDATE})
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      disabled={isSavingUpdate || updatePhotos.length >= MAX_PHOTOS_PER_UPDATE}
-                      onChange={(event) => {
-                        const picked = Array.from(event.target.files ?? [])
-                        setUpdatePhotos((current) =>
-                          [...current, ...picked].slice(0, MAX_PHOTOS_PER_UPDATE),
-                        )
-                        event.target.value = ''
-                      }}
-                      className="mt-2 block w-full text-sm font-normal"
-                    />
-                  </label>
-                  {updatePhotos.length > 0 && (
-                    <ul className="mt-2 space-y-2">
-                      {updatePhotos.map((photo, index) => (
-                        <li
-                          key={`${photo.name}-${index}`}
-                          className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm"
-                        >
-                          <span className="min-w-0 truncate">{photo.name}</span>
-                          <button
-                            type="button"
-                            disabled={isSavingUpdate}
-                            onClick={() =>
-                              setUpdatePhotos((current) =>
-                                current.filter((_, photoIndex) => photoIndex !== index),
-                              )
-                            }
-                            className="shrink-0 text-xs font-semibold text-red-600 disabled:opacity-50"
-                          >
-                            Remove
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+                
 
-                <div>
-                  <label className="block text-sm font-medium">
-                    Photos (optional, up to {MAX_PHOTOS_PER_UPDATE})
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      disabled={isSavingUpdate || updatePhotos.length >= MAX_PHOTOS_PER_UPDATE}
-                      onChange={(event) => {
-                        const picked = Array.from(event.target.files ?? [])
-                        setUpdatePhotos((current) =>
-                          [...current, ...picked].slice(0, MAX_PHOTOS_PER_UPDATE),
-                        )
-                        event.target.value = ''
-                      }}
-                      className="mt-2 block w-full text-sm font-normal"
-                    />
-                  </label>
-                  {updatePhotos.length > 0 && (
-                    <ul className="mt-2 space-y-2">
-                      {updatePhotos.map((photo, index) => (
-                        <li
-                          key={`${photo.name}-${index}`}
-                          className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm"
-                        >
-                          <span className="min-w-0 truncate">{photo.name}</span>
-                          <button
-                            type="button"
-                            disabled={isSavingUpdate}
-                            onClick={() =>
-                              setUpdatePhotos((current) =>
-                                current.filter((_, photoIndex) => photoIndex !== index),
-                              )
-                            }
-                            className="shrink-0 text-xs font-semibold text-red-600 disabled:opacity-50"
-                          >
-                            Remove
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+               
 
                 <div>
                   <label className="block text-sm font-medium">
