@@ -1670,10 +1670,18 @@ function App() {
       setUpdatePhotos([])
       setIsUpdateOpen(false)
     } catch (error) {
+      const failure =
+        error && typeof error === 'object'
+          ? (error as { message?: unknown; error?: unknown })
+          : null
       setSiteUpdateError(
         error instanceof Error
           ? error.message
-          : 'Could not save the site update. Please try again.',
+          : typeof failure?.message === 'string'
+            ? failure.message
+            : typeof failure?.error === 'string'
+              ? failure.error
+              : 'Could not save the site update. Please try again.',
       )
     } finally {
       setIsSavingUpdate(false)
