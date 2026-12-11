@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import PhotoGrid from './PhotoGrid'
 import {
   AlertTriangle,
   Building2,
@@ -16,6 +17,7 @@ type SiteUpdate = {
   createdAt: string
   projectId: string
   projectName: string
+  photoPaths?: string[]
 }
 
 type DailyLogProps = {
@@ -242,6 +244,7 @@ function DailyLog({ updates }: DailyLogProps) {
                           <p className="mt-3 break-words whitespace-pre-wrap text-[15px] leading-6 text-slate-800">
                             {update.text}
                           </p>
+                          <PhotoGrid paths={update.photoPaths ?? []} />
                         </div>
                       </div>
                     </article>
