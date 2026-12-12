@@ -8,9 +8,11 @@ import {
   Clock3,
   FileText,
   FolderKanban,
-    Printer,
+  Printer,
   Share2,
 } from 'lucide-react'
+import { supabase } from './lib/supabase'
+import { PHOTO_BUCKET } from './lib/site-updates'
 
 type ReportTask = {
   title: string
@@ -33,6 +35,7 @@ type ReportUpdate = {
   type: string
   createdAt: string
   projectId: string
+  photoPaths?: string[]
 }
 
 type ReportsProps = {
@@ -108,7 +111,7 @@ function formatDay(value: string): string {
 
 function resolveRange(range: RangeKey, from: string, to: string) {
   const now = new Date()
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
 
   if (range === 'today') {
     return {
@@ -396,49 +399,69 @@ function printReport(
   printWindow.focus()
 }
 
-function buildShareText(data: ReportData, workspaceName: string, preparedBy: string): string {
-  const lines: string[] = [
-    '*SITEPULSE report*',
-    `${data.projectLabel} · ${data.periodLabel}`,
-    workspaceName,
-  ]
-  if (preparedBy) lines.push(`Prepared by: ${preparedBy}`)
+const PDF_PHOTO_LIMIT = 24
+const PDF_PHOTO_MAX_SIDE = 900
 
-  lines.push(
-    '',
-    `*Tasks:* ${data.tasks.length} total · ${data.planned} planned · ${data.inProgress} in progress · ${data.completed} completed · ${data.overdue.length} overdue`,
-  )
+type PdfPhoto = { dataUrl: string; width: number; height: number }
 
-  if (data.projects.length > 0) {
-    lines.push('', '*Project progress*')
-    data.projects.forEach((project) => {
-      lines.push(`• ${project.name}: ${Math.round(project.progress)}%`)
-    })
+// Downloads one photo and shrinks it so the PDF stays small enough to send.
+async function loadPhotoForPdf(path: string): Promise<PdfPhoto | null> {
+  try {
+    const { data, error } = await supabase.storage.from(PHOTO_BUCKET).download(path)
+    if (error || !data) return null
+
+    const bitmap = await createImageBitmap(data)
+    const scale = Math.min(1, PDF_PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height))
+    const width = Math.round(bitmap.width * scale)
+    const height = Math.round(bitmap.height * scale)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) {
+      bitmap.close()
+      return null
+    }
+    context.drawImage(bitmap, 0, 0, width, height)
+    bitmap.close()
+
+    return { dataUrl: canvas.toDataURL('image/jpeg', 0.7), width, height }
+  } catch {
+    return null
   }
+}
 
-  if (data.overdue.length > 0) {
-    lines.push('', '*Overdue tasks*')
-    data.overdue.slice(0, 8).forEach((task) => {
-      lines.push(`• ${task.title} (${task.projectName})`)
-    })
-  }
-
-  lines.push('', `*Site updates* (${data.updates.length})`)
-  if (data.updates.length === 0) {
-    lines.push('No site updates recorded.')
-  } else {
-    data.updates.slice(0, 10).forEach((update) => {
-      lines.push(`• [${update.type}] ${update.text}`)
-    })
-    if (data.updates.length > 10) {
-      lines.push(`…and ${data.updates.length - 10} more in SITEPULSE.`)
+async function loadReportPhotos(updates: ReportUpdate[]) {
+  const wanted: string[] = []
+  let total = 0
+  for (const update of updates) {
+    for (const path of update.photoPaths ?? []) {
+      total += 1
+      if (wanted.length < PDF_PHOTO_LIMIT) wanted.push(path)
     }
   }
 
-  return lines.join('\n')
+  const loaded = new Map<string, PdfPhoto>()
+  for (let index = 0; index < wanted.length; index += 4) {
+    const batch = wanted.slice(index, index + 4)
+    const results = await Promise.all(batch.map((path) => loadPhotoForPdf(path)))
+    batch.forEach((path, position) => {
+      const result = results[position]
+      if (result) loaded.set(path, result)
+    })
+  }
+
+  return { loaded, missing: total - loaded.size }
 }
 
-function buildReportPdf(data: ReportData, workspaceName: string, preparedBy: string): Blob {
+function buildReportPdf(
+  data: ReportData,
+  workspaceName: string,
+  preparedBy: string,
+  photos: Map<string, PdfPhoto>,
+  missingPhotos: number,
+): Blob {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
@@ -539,6 +562,12 @@ function buildReportPdf(data: ReportData, workspaceName: string, preparedBy: str
     `${data.updateCounts['Progress'] ?? 0} progress, ${data.updateCounts['Delay or issue'] ?? 0} delay or issue, ${data.updateCounts['Safety note'] ?? 0} safety note`,
     { color: [71, 85, 105], gap: 8 },
   )
+  if (missingPhotos > 0) {
+    write(
+      `Note: ${missingPhotos} photo${missingPhotos === 1 ? '' : 's'} could not be included (no connection, or more than ${PDF_PHOTO_LIMIT} photos in this report).`,
+      { size: 9, color: [180, 83, 9], gap: 8 },
+    )
+  }
   if (data.updates.length === 0) {
     write('No site updates recorded for this period.', { color: [100, 116, 139] })
   } else {
@@ -549,51 +578,85 @@ function buildReportPdf(data: ReportData, workspaceName: string, preparedBy: str
         color: [82, 114, 11],
         gap: 1,
       })
-      write(update.text, { gap: 8 })
+      write(update.text, { gap: 4 })
+
+      const shots = (update.photoPaths ?? [])
+        .map((path) => photos.get(path))
+        .filter((shot): shot is PdfPhoto => Boolean(shot))
+
+      if (shots.length > 0) {
+        const gap = 8
+        const cellWidth = (maxWidth - gap) / 2
+        for (let index = 0; index < shots.length; index += 2) {
+          const sized = shots.slice(index, index + 2).map((shot) => {
+            const scale = Math.min(cellWidth / shot.width, 170 / shot.height)
+            return { shot, w: shot.width * scale, h: shot.height * scale }
+          })
+          const rowHeight = Math.max(...sized.map((item) => item.h))
+          ensureSpace(rowHeight + gap)
+          sized.forEach((item, column) => {
+            doc.addImage(
+              item.shot.dataUrl,
+              'JPEG',
+              margin + column * (cellWidth + gap),
+              y,
+              item.w,
+              item.h,
+            )
+          })
+          y += rowHeight + gap
+        }
+      }
+      y += 6
     })
   }
 
   return doc.output('blob')
 }
 
-async function shareReport(data: ReportData, workspaceName: string, preparedBy: string) {
-  const title = `SITEPULSE report · ${data.projectLabel}`
+async function createReportFile(
+  data: ReportData,
+  workspaceName: string,
+  preparedBy: string,
+): Promise<{ file: File; missing: number }> {
+  const { loaded, missing } = await loadReportPhotos(data.updates)
+  const blob = buildReportPdf(data, workspaceName, preparedBy, loaded, missing)
+  const file = new File([blob], `SITEPULSE-report-${todayValue()}.pdf`, {
+    type: 'application/pdf',
+  })
+  return { file, missing }
+}
 
-  try {
-    const blob = buildReportPdf(data, workspaceName, preparedBy)
-    const fileName = `SITEPULSE-report-${todayValue()}.pdf`
-    const file = new File([blob], fileName, { type: 'application/pdf' })
+function downloadFile(file: File) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
 
-    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title })
-      return
-    }
+type DeliveryOutcome = 'shared' | 'downloaded' | 'cancelled' | 'needs-tap'
 
-    // Browsers that cannot share files (most desktops): download the PDF instead.
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = fileName
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 10000)
-    return
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return
-  }
-
-  // Last resort: share the text summary.
-  const text = buildShareText(data, workspaceName, preparedBy)
-  if (typeof navigator.share === 'function') {
+async function deliverReportFile(
+  file: File,
+  title: string,
+  fallbackToDownload: boolean,
+): Promise<DeliveryOutcome> {
+  if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ title, text })
-      return
+      await navigator.share({ files: [file], title })
+      return 'shared'
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
+      if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled'
+      if (!fallbackToDownload) return 'needs-tap'
     }
   }
-  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+
+  downloadFile(file)
+  return 'downloaded'
 }
 
 function Reports({
@@ -605,9 +668,13 @@ function Reports({
   onOpenDailyLog,
 }: ReportsProps) {
   const [projectId, setProjectId] = useState('all')
-    const [range, setRange] = useState<RangeKey>('today')
+  const [range, setRange] = useState<RangeKey>('today')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  const [isPreparing, setIsPreparing] = useState(false)
+  const [readyFile, setReadyFile] = useState<{ file: File; signature: string } | null>(null)
+  const [shareMessage, setShareMessage] = useState('')
+  const reportSignature = `${projectId}|${range}|${fromDate}|${toDate}`
 
   const data = buildReportData(
     { tasks, projects, updates },
@@ -622,6 +689,40 @@ function Reports({
 
   const cardBase = 'min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5'
 
+  async function handleShare() {
+    setShareMessage('')
+    setReadyFile(null)
+    setIsPreparing(true)
+    try {
+      const { file, missing } = await createReportFile(data, workspaceName, preparedBy)
+      const outcome = await deliverReportFile(
+        file,
+        `SITEPULSE report · ${data.projectLabel}`,
+        false,
+      )
+      if (outcome === 'needs-tap') setReadyFile({ file, signature: reportSignature })
+      if (missing > 0) {
+        setShareMessage(
+          `${missing} photo${missing === 1 ? ' was' : 's were'} left out of the PDF (no connection, or over the ${PDF_PHOTO_LIMIT}-photo limit).`,
+        )
+      }
+    } catch {
+      setShareMessage('Could not prepare the report. Please try again.')
+    } finally {
+      setIsPreparing(false)
+    }
+  }
+
+  async function sendReadyFile() {
+    if (!readyFile) return
+    const outcome = await deliverReportFile(
+      readyFile.file,
+      `SITEPULSE report · ${data.projectLabel}`,
+      true,
+    )
+    if (outcome === 'shared' || outcome === 'downloaded') setReadyFile(null)
+  }
+
   return (
     <main className="mx-auto max-w-7xl px-4 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-10">
       <section className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -635,14 +736,15 @@ function Reports({
           </p>
         </div>
 
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <button
             type="button"
-            onClick={() => void shareReport(data, workspaceName, preparedBy)}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-lime-300 sm:w-auto"
+            onClick={() => void handleShare()}
+            disabled={isPreparing}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-lime-300 disabled:opacity-60 sm:w-auto"
           >
             <Share2 size={18} />
-                        Share as PDF
+            {isPreparing ? 'Preparing PDF…' : 'Share as PDF'}
           </button>
           <button
             type="button"
@@ -654,6 +756,24 @@ function Reports({
           </button>
         </div>
       </section>
+
+      {readyFile && readyFile.signature === reportSignature && (
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-lime-200 bg-lime-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm font-medium text-lime-900">Your PDF is ready to send.</p>
+          <button
+            type="button"
+            onClick={() => void sendReadyFile()}
+            className="min-h-11 rounded-xl bg-lime-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-lime-300"
+          >
+            Send PDF
+          </button>
+        </div>
+      )}
+      {shareMessage && (
+        <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          {shareMessage}
+        </p>
+      )}
 
       <section className="mb-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
