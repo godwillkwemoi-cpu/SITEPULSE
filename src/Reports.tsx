@@ -59,6 +59,7 @@ type ReportData = {
   planned: number
   inProgress: number
   completed: number
+  completedProjects: number
   updateCounts: Record<string, number>
 }
 
@@ -197,6 +198,7 @@ function buildReportData(
       projectId === 'all' ? 'All projects' : (scopedProjects[0]?.name ?? 'Project'),
     periodLabel: label,
     projects: scopedProjects,
+    completedProjects: scopedProjects.filter((project) => project.progress >= 100).length,
     tasks: rangeTasks,
     overdue,
     updates: rangeUpdates,
@@ -855,13 +857,16 @@ function Reports({
           </div>
           <p className="text-xs leading-5 text-slate-500 sm:text-sm">Projects</p>
           <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.projects.length}</p>
+          <p className="mt-1 text-xs font-semibold text-emerald-700">
+            {data.completedProjects} complete
+          </p>
         </div>
 
         <div className={cardBase}>
           <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-800 sm:mb-4">
             <ClipboardList size={20} />
           </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Planned</p>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Tasks planned</p>
           <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.planned}</p>
         </div>
 
@@ -869,7 +874,7 @@ function Reports({
           <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-lime-100 text-lime-800 sm:mb-4">
             <Clock3 size={20} />
           </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">In progress</p>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Tasks in progress</p>
           <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.inProgress}</p>
         </div>
 
@@ -877,7 +882,7 @@ function Reports({
           <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 sm:mb-4">
             <CheckCircle2 size={20} />
           </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Completed</p>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Tasks completed</p>
           <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.completed}</p>
         </div>
 
@@ -893,7 +898,7 @@ function Reports({
           >
             <AlertTriangle size={20} />
           </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Overdue</p>
+          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Tasks overdue</p>
           <p
             className={`mt-1 text-2xl font-bold sm:text-3xl ${
               data.overdue.length > 0 ? 'text-red-700' : ''
