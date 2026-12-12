@@ -128,6 +128,7 @@ type SiteUpdate = {
   projectId: string
   projectName: string
   photoPaths: string[]
+  createdBy: string | null
 }
 
 type AppNotification = {
@@ -182,6 +183,7 @@ function fromSupabaseUpdate(
     projectId: update.project_id,
     projectName,
     photoPaths: update.photo_paths ?? [],
+    createdBy: update.created_by,
   }
 }
 
@@ -511,6 +513,7 @@ function App() {
   const [installPrompt, setInstallPrompt] = useState<PwaInstallPromptEvent | null>(null)
   const [isAppInstalled, setIsAppInstalled] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [activePage, setActivePage] = useState<Page>('today')
   const [isPageLoading, setIsPageLoading] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
@@ -725,6 +728,7 @@ function App() {
 
       const session = data.session
       setAccountEmail(session?.user.email ?? '')
+      setCurrentUserId(session?.user.id ?? null)
       const storedName = session?.user.user_metadata?.full_name ?? session?.user.user_metadata?.name ?? ''
       setProfileName(typeof storedName === 'string' ? storedName : '')
       setAuthStatus(session ? 'signed-in' : 'signed-out')
@@ -736,6 +740,7 @@ function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setAccountEmail(session?.user.email ?? '')
+      setCurrentUserId(session?.user.id ?? null)
       const storedName = session?.user.user_metadata?.full_name ?? session?.user.user_metadata?.name ?? ''
       setProfileName(typeof storedName === 'string' ? storedName : '')
       setAuthStatus(session ? 'signed-in' : 'signed-out')
@@ -1383,6 +1388,37 @@ function App() {
       )
       setProjectProgressDraft(savedProgress)
       setProjectProgressSaved(true)
+
+      if (savedProgress >= 100 && project.progress < 100 && canEditTasks) {
+        const openTasks = tasks.filter(
+          (task) => task.projectId === project.id && task.status !== 'Complete',
+        )
+        if (
+          openTasks.length > 0 &&
+          window.confirm(
+            `This project is now 100% complete. Mark its ${openTasks.length} open ${openTasks.length === 1 ? 'task' : 'tasks'} as complete too?`,
+          )
+        ) {
+          const results = await Promise.allSettled(
+            openTasks.map((task) => updateTaskStatus(task.id, 'completed')),
+          )
+          const updatedById = new Map<string, SupabaseTask>()
+          results.forEach((result) => {
+            if (result.status === 'fulfilled') updatedById.set(result.value.id, result.value)
+          })
+          setTasks((currentTasks) =>
+            currentTasks.map((task) => {
+              const updated = updatedById.get(task.id)
+              return updated ? fromSupabaseTask(updated, task.projectName) : task
+            }),
+          )
+          if (updatedById.size < openTasks.length) {
+            setProjectProgressError(
+              'Some tasks could not be marked complete. Check your connection and try again.',
+            )
+          }
+        }
+      }
     } catch (error) {
       setProjectProgressError(
         error instanceof Error
@@ -1637,6 +1673,7 @@ function App() {
           projectId: updateProject.id,
           projectName: updateProject.name,
           photoPaths: [],
+          createdBy: currentUserId,
         },
         ...currentUpdates,
       ])
@@ -2286,9 +2323,16 @@ function App() {
       const createdAt = new Date(update.createdAt).getTime()
       return (
         Number.isFinite(createdAt) &&
+        update.createdBy !== currentUserId &&
         currentTime - createdAt <= 24 * 60 * 60 * 1000 &&
         createdAt <= currentTime
       )
+    })
+    .sort((a, b) => {
+      const aSafety = a.type === 'Safety note' ? 0 : 1
+      const bSafety = b.type === 'Safety note' ? 0 : 1
+      if (aSafety !== bSafety) return aSafety - bSafety
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     })
     .map((update): AppNotification => ({
       id: `site-update:${update.id}`,
