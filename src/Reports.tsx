@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { jsPDF } from 'jspdf'
+import autoTable, { type CellHookData } from 'jspdf-autotable'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -38,12 +39,27 @@ type ReportUpdate = {
   photoPaths?: string[]
 }
 
+type ReportCrew = {
+  full_name: string
+  role: string
+  status: string
+}
+
+type ReportEquipment = {
+  name: string
+  equipment_type: string
+  asset_tag?: string | null
+  status: string
+}
+
 type ReportsProps = {
   tasks: ReportTask[]
   projects: ReportProject[]
   updates: ReportUpdate[]
   workspaceName: string
   preparedBy: string
+  crewMembers?: ReportCrew[]
+  equipment?: ReportEquipment[]
   onOpenDailyLog?: () => void
 }
 
@@ -53,13 +69,15 @@ type ReportData = {
   projectLabel: string
   periodLabel: string
   projects: ReportProject[]
+  projectNameById: Record<string, string>
+  completedProjects: number
+  averageProgress: number
   tasks: ReportTask[]
   overdue: ReportTask[]
   updates: ReportUpdate[]
   planned: number
   inProgress: number
   completed: number
-  completedProjects: number
   updateCounts: Record<string, number>
 }
 
@@ -193,12 +211,27 @@ function buildReportData(
     updateCounts[update.type] = (updateCounts[update.type] ?? 0) + 1
   })
 
+  const projectNameById: Record<string, string> = {}
+  projects.forEach((project) => {
+    projectNameById[project.id] = project.name
+  })
+
+  const averageProgress =
+    scopedProjects.length === 0
+      ? 0
+      : Math.round(
+          scopedProjects.reduce((sum, project) => sum + project.progress, 0) /
+            scopedProjects.length,
+        )
+
   return {
     projectLabel:
       projectId === 'all' ? 'All projects' : (scopedProjects[0]?.name ?? 'Project'),
     periodLabel: label,
     projects: scopedProjects,
+    projectNameById,
     completedProjects: scopedProjects.filter((project) => project.progress >= 100).length,
+    averageProgress,
     tasks: rangeTasks,
     overdue,
     updates: rangeUpdates,
@@ -401,10 +434,33 @@ function printReport(
   printWindow.focus()
 }
 
+// ---------------------------------------------------------------------------
+// Professional PDF report
+// ---------------------------------------------------------------------------
+
 const PDF_PHOTO_LIMIT = 24
 const PDF_PHOTO_MAX_SIDE = 900
 
 type PdfPhoto = { dataUrl: string; width: number; height: number }
+type RGB = [number, number, number]
+
+const NAVY: RGB = [16, 26, 42]
+const LIME: RGB = [98, 230, 0]
+const LIME_DARK: RGB = [82, 114, 11]
+const RED: RGB = [185, 28, 28]
+const AMBER: RGB = [180, 83, 9]
+const GREEN: RGB = [4, 120, 87]
+const SLATE: RGB = [71, 85, 105]
+const MUTED: RGB = [100, 116, 139]
+const LINE: RGB = [226, 232, 240]
+const INK: RGB = [23, 32, 51]
+const WHITE: RGB = [255, 255, 255]
+
+const updateColor: Record<string, RGB> = {
+  Progress: GREEN,
+  'Delay or issue': AMBER,
+  'Safety note': RED,
+}
 
 // Downloads one photo and shrinks it so the PDF stays small enough to send.
 async function loadPhotoForPdf(path: string): Promise<PdfPhoto | null> {
@@ -457,22 +513,81 @@ async function loadReportPhotos(updates: ReportUpdate[]) {
   return { loaded, missing: total - loaded.size }
 }
 
-function buildReportPdf(
-  data: ReportData,
-  workspaceName: string,
-  preparedBy: string,
-  photos: Map<string, PdfPhoto>,
-  missingPhotos: number,
-): Blob {
+// The app icon is cached by the service worker, so this also works offline.
+async function loadLogo(): Promise<string | null> {
+  try {
+    const response = await fetch('/icons/icon-192.png')
+    if (!response.ok) return null
+    const blob = await response.blob()
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+      reader.onerror = () => resolve(null)
+      reader.readAsDataURL(blob)
+    })
+  } catch {
+    return null
+  }
+}
+
+function prettyStatus(value: string): string {
+  const text = value.replace(/_/g, ' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+function statusColor(value: string): RGB {
+  switch (value) {
+    case 'Complete':
+    case 'Active':
+    case 'Available':
+      return GREEN
+    case 'Overdue':
+      return RED
+    case 'In progress':
+    case 'In use':
+      return LIME_DARK
+    case 'Maintenance':
+      return AMBER
+    case 'Inactive':
+    case 'Retired':
+      return MUTED
+    default:
+      return SLATE
+  }
+}
+
+function taskStatusLabel(task: ReportTask, today: string): string {
+  if (task.status === 'Complete') return 'Complete'
+  if (task.scheduledFor && task.scheduledFor < today) return 'Overdue'
+  return task.status === 'Next' ? 'Planned' : task.status
+}
+
+function buildReportPdf(args: {
+  data: ReportData
+  workspaceName: string
+  preparedBy: string
+  photos: Map<string, PdfPhoto>
+  missingPhotos: number
+  logo: string | null
+  crew: ReportCrew[]
+  equipment: ReportEquipment[]
+}): Blob {
+  const { data, workspaceName, preparedBy, photos, missingPhotos, logo, crew, equipment } = args
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const margin = 40
   const maxWidth = pageWidth - margin * 2
+  const bottomLimit = pageHeight - 56
+  const today = todayValue()
   let y = margin
 
+  const textColor = (c: RGB) => doc.setTextColor(c[0], c[1], c[2])
+  const fillColor = (c: RGB) => doc.setFillColor(c[0], c[1], c[2])
+  const drawColor = (c: RGB) => doc.setDrawColor(c[0], c[1], c[2])
+
   function ensureSpace(height: number) {
-    if (y + height > pageHeight - margin) {
+    if (y + height > bottomLimit) {
       doc.addPage()
       y = margin
     }
@@ -480,14 +595,13 @@ function buildReportPdf(
 
   function write(
     text: string,
-    options: { size?: number; bold?: boolean; color?: [number, number, number]; gap?: number } = {},
+    options: { size?: number; bold?: boolean; color?: RGB; gap?: number; width?: number } = {},
   ) {
     const size = options.size ?? 10
     doc.setFont('helvetica', options.bold ? 'bold' : 'normal')
     doc.setFontSize(size)
-    const [r, g, b] = options.color ?? [23, 32, 51]
-    doc.setTextColor(r, g, b)
-    const lines = doc.splitTextToSize(text, maxWidth) as string[]
+    textColor(options.color ?? INK)
+    const lines = doc.splitTextToSize(text, options.width ?? maxWidth) as string[]
     const lineHeight = size * 1.4
     lines.forEach((line) => {
       ensureSpace(lineHeight)
@@ -497,119 +611,486 @@ function buildReportPdf(
     y += options.gap ?? 4
   }
 
-  function heading(text: string) {
-    y += 8
-    ensureSpace(30)
-    write(text, { size: 13, bold: true, gap: 2 })
-    doc.setDrawColor(226, 232, 240)
-    doc.line(margin, y, pageWidth - margin, y)
-    y += 8
+  function heading(title: string) {
+    y += 14
+    ensureSpace(40)
+    fillColor(LIME)
+    doc.rect(margin, y - 11, 4, 15, 'F')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(12.5)
+    textColor(NAVY)
+    doc.text(title, margin + 12, y)
+    y += 14
   }
 
-  write('SITEPULSE - PROJECT REPORT', { size: 9, bold: true, color: [82, 114, 11], gap: 6 })
-  write(data.projectLabel, { size: 22, bold: true, gap: 8 })
-  write(`Workspace: ${workspaceName}`, { color: [71, 85, 105], gap: 1 })
-  write(`Period: ${data.periodLabel}`, { color: [71, 85, 105], gap: 1 })
-  write(`Prepared by: ${preparedBy || 'Not specified'}`, { color: [71, 85, 105], gap: 1 })
-  write(`Generated: ${formatDate(new Date())}`, { color: [71, 85, 105], gap: 8 })
+  function drawBadge(label: string, color: RGB, x: number, baseline: number): number {
+    const text = label.toUpperCase()
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7)
+    const width = doc.getTextWidth(text) + 12
+    fillColor(color)
+    doc.roundedRect(x, baseline - 9, width, 13, 3, 3, 'F')
+    textColor(WHITE)
+    doc.text(text, x + 6, baseline)
+    return width
+  }
 
-  heading('Summary')
-  write(
-    `Total tasks: ${data.tasks.length}   Planned: ${data.planned}   In progress: ${data.inProgress}   Completed: ${data.completed}   Overdue: ${data.overdue.length}`,
+  function runTable(
+    head: string[],
+    body: string[][],
+    options: { headColor?: RGB; statusColumn?: number; columnWidths?: Record<number, number> } = {},
+  ) {
+    autoTable(doc, {
+      startY: y,
+      head: [head],
+      body,
+      margin: { left: margin, right: margin, bottom: 56 },
+      theme: 'plain',
+      styles: {
+        fontSize: 9,
+        cellPadding: { top: 6, bottom: 6, left: 6, right: 6 },
+        textColor: INK,
+        lineColor: LINE,
+        lineWidth: { bottom: 0.6 },
+        overflow: 'linebreak',
+      },
+      headStyles: {
+        fillColor: options.headColor ?? NAVY,
+        textColor: WHITE,
+        fontStyle: 'bold',
+        fontSize: 8.5,
+      },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      columnStyles: Object.fromEntries(
+        Object.entries(options.columnWidths ?? {}).map(([column, width]) => [
+          column,
+          { cellWidth: width },
+        ]),
+      ),
+      didParseCell: (hook: CellHookData) => {
+        if (
+          options.statusColumn !== undefined &&
+          hook.section === 'body' &&
+          hook.column.index === options.statusColumn
+        ) {
+          hook.cell.styles.fontStyle = 'bold'
+          hook.cell.styles.textColor = statusColor(String(hook.cell.raw))
+        }
+      },
+    })
+    const last = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable
+    y = (last ? last.finalY : y) + 10
+  }
+
+  // ----- Header band -----
+  fillColor(NAVY)
+  doc.rect(0, 0, pageWidth, 108, 'F')
+  fillColor(LIME)
+  doc.rect(0, 108, pageWidth, 3, 'F')
+
+  let brandX = margin
+  if (logo) {
+    try {
+      doc.addImage(logo, 'PNG', margin, 24, 38, 38)
+      brandX = margin + 48
+    } catch {
+      brandX = margin
+    }
+  }
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(13)
+  textColor(WHITE)
+  doc.text('SITE', brandX, 41)
+  const siteWidth = doc.getTextWidth('SITE')
+  textColor(LIME)
+  doc.text('PULSE', brandX + siteWidth, 41)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.5)
+  textColor([148, 163, 184])
+  doc.text('SITE PROGRESS REPORT', brandX, 55)
+
+  doc.setFontSize(8.5)
+  doc.text(`Generated ${formatDate(new Date())}`, pageWidth - margin, 41, { align: 'right' })
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(21)
+  textColor(WHITE)
+  const titleLines = doc.splitTextToSize(data.projectLabel, maxWidth) as string[]
+  doc.text(titleLines[0] ?? '', margin, 93)
+
+  y = 132
+
+  // ----- Meta row -----
+  const metaItems: Array<[string, string]> = [
+    ['Workspace', workspaceName],
+    ['Prepared by', preparedBy || 'Not specified'],
+    ['Period', data.periodLabel],
+  ]
+  const metaWidth = maxWidth / 3
+  metaItems.forEach(([label, value], index) => {
+    const x = margin + index * metaWidth
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7)
+    textColor(MUTED)
+    doc.text(label.toUpperCase(), x, y)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    textColor(INK)
+    const valueLines = doc.splitTextToSize(value, metaWidth - 10) as string[]
+    doc.text(valueLines[0] ?? '', x, y + 13)
+  })
+  y += 34
+
+  // ----- Status banner -----
+  const safety = data.updateCounts['Safety note'] ?? 0
+  const delays = data.updateCounts['Delay or issue'] ?? 0
+  const flags: string[] = []
+  if (data.overdue.length > 0) {
+    flags.push(`${data.overdue.length} overdue task${data.overdue.length === 1 ? '' : 's'}`)
+  }
+  if (safety > 0) flags.push(`${safety} safety note${safety === 1 ? '' : 's'}`)
+  if (delays > 0) flags.push(`${delays} delay or issue${delays === 1 ? '' : 's'}`)
+
+  const isCritical = safety > 0 || data.overdue.length > 0
+  const bannerTone: RGB = flags.length === 0 ? GREEN : isCritical ? RED : AMBER
+  const bannerFill: RGB =
+    flags.length === 0 ? [236, 253, 245] : isCritical ? [254, 242, 242] : [255, 251, 235]
+  fillColor(bannerFill)
+  drawColor(bannerTone)
+  doc.setLineWidth(0.8)
+  doc.roundedRect(margin, y, maxWidth, 30, 5, 5, 'FD')
+  fillColor(bannerTone)
+  doc.roundedRect(margin, y, 5, 30, 2, 2, 'F')
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(10)
+  textColor(bannerTone)
+  doc.text(
+    flags.length === 0
+      ? 'On track: no overdue tasks, delays or safety notes in this period.'
+      : `Attention needed: ${flags.join(', ')}.`,
+    margin + 16,
+    y + 19,
   )
+  y += 46
 
+  // ----- KPI cards -----
+  const kpis: Array<{ label: string; value: string; tone: RGB }> = [
+    { label: 'Overall progress', value: `${data.averageProgress}%`, tone: NAVY },
+    { label: 'Tasks completed', value: `${data.completed}/${data.tasks.length}`, tone: GREEN },
+    { label: 'Overdue tasks', value: String(data.overdue.length), tone: data.overdue.length > 0 ? RED : MUTED },
+    { label: 'Site updates', value: String(data.updates.length), tone: NAVY },
+    { label: 'Delays or issues', value: String(delays), tone: delays > 0 ? AMBER : MUTED },
+    { label: 'Safety notes', value: String(safety), tone: safety > 0 ? RED : MUTED },
+  ]
+  const cardGap = 10
+  const cardWidth = (maxWidth - cardGap * 2) / 3
+  const cardHeight = 58
+  ensureSpace(cardHeight * 2 + cardGap)
+  kpis.forEach((kpi, index) => {
+    const column = index % 3
+    const row = Math.floor(index / 3)
+    const x = margin + column * (cardWidth + cardGap)
+    const top = y + row * (cardHeight + cardGap)
+    fillColor([248, 250, 252])
+    drawColor(LINE)
+    doc.setLineWidth(0.6)
+    doc.roundedRect(x, top, cardWidth, cardHeight, 6, 6, 'FD')
+    fillColor(kpi.tone)
+    doc.roundedRect(x + 8, top + 10, 3, cardHeight - 20, 1.5, 1.5, 'F')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7.5)
+    textColor(MUTED)
+    doc.text(kpi.label.toUpperCase(), x + 18, top + 20)
+    doc.setFontSize(21)
+    textColor(kpi.tone)
+    doc.text(kpi.value, x + 18, top + 45)
+  })
+  y += cardHeight * 2 + cardGap + 4
+
+  // ----- Project progress -----
   heading('Project progress')
   if (data.projects.length === 0) {
-    write('No projects recorded.', { color: [100, 116, 139] })
+    write('No projects recorded.', { color: MUTED })
   } else {
     data.projects.forEach((project) => {
-      write(
-        `${project.name}${project.location ? ` (${project.location})` : ''}: ${Math.round(project.progress)}%`,
+      ensureSpace(38)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      textColor(INK)
+      doc.text(project.name, margin, y)
+      doc.text(`${Math.round(project.progress)}%`, pageWidth - margin, y, { align: 'right' })
+      if (project.location) {
+        doc.setFont('helvetica', 'normal')
+        doc.setFontSize(8)
+        textColor(MUTED)
+        doc.text(project.location, margin, y + 11)
+      }
+      const barTop = y + (project.location ? 17 : 8)
+      fillColor(LINE)
+      doc.roundedRect(margin, barTop, maxWidth, 7, 3.5, 3.5, 'F')
+      const fillWidth = (maxWidth * Math.max(0, Math.min(100, project.progress))) / 100
+      if (fillWidth > 1) {
+        fillColor(LIME)
+        doc.roundedRect(margin, barTop, fillWidth, 7, 3.5, 3.5, 'F')
+      }
+      y = barTop + 22
+    })
+  }
+
+  // ----- Key highlights -----
+  const highlights = data.updates.filter(
+    (update) => update.type === 'Safety note' || update.type === 'Delay or issue',
+  )
+  if (highlights.length > 0) {
+    heading('Key highlights')
+    highlights.slice(0, 6).forEach((update) => {
+      ensureSpace(44)
+      const color = updateColor[update.type] ?? SLATE
+      const badgeWidth = drawBadge(update.type, color, margin, y)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8)
+      textColor(MUTED)
+      doc.text(
+        `${formatDate(update.createdAt)} - ${data.projectNameById[update.projectId] ?? 'Project'}`,
+        margin + badgeWidth + 8,
+        y,
       )
-      ensureSpace(12)
-      const barWidth = Math.min(maxWidth, 300)
-      doc.setFillColor(226, 232, 240)
-      doc.rect(margin, y - 2, barWidth, 6, 'F')
-      doc.setFillColor(98, 230, 0)
-      doc.rect(margin, y - 2, (barWidth * Math.max(0, Math.min(100, project.progress))) / 100, 6, 'F')
       y += 14
+      const trimmed = update.text.length > 200 ? `${update.text.slice(0, 197)}...` : update.text
+      write(trimmed, { size: 10, gap: 8 })
     })
+    if (highlights.length > 6) {
+      write(`${highlights.length - 6} more in the site updates below.`, {
+        size: 9,
+        color: MUTED,
+      })
+    }
   }
 
-  heading('Overdue tasks')
-  if (data.overdue.length === 0) {
-    write('No overdue tasks.', { color: [100, 116, 139] })
-  } else {
-    data.overdue.forEach((task) => {
-      write(
-        `- ${task.title} (${task.projectName}) - was due ${task.scheduledFor ? formatDay(task.scheduledFor) : ''}`,
-        { color: [185, 28, 28] },
-      )
-    })
+  // ----- Overdue tasks -----
+  if (data.overdue.length > 0) {
+    heading(`Overdue tasks (${data.overdue.length})`)
+    runTable(
+      ['Task', 'Project', 'Was due'],
+      data.overdue.map((task) => [
+        task.title,
+        task.projectName,
+        task.scheduledFor ? formatDay(task.scheduledFor) : '',
+      ]),
+      { headColor: RED, columnWidths: { 1: 140, 2: 90 } },
+    )
   }
 
-  heading('Tasks')
+  // ----- Tasks -----
+  heading(`Tasks (${data.tasks.length})`)
   if (data.tasks.length === 0) {
-    write('No tasks recorded for this period.', { color: [100, 116, 139] })
+    write('No tasks recorded for this period.', { color: MUTED })
   } else {
-    data.tasks.forEach((task) => {
-      write(
-        `- ${task.title} (${task.projectName}) - ${task.status}${task.scheduledFor ? `, planned ${formatDay(task.scheduledFor)}` : ''}`,
-      )
-    })
+    runTable(
+      ['Task', 'Project', 'Planned', 'Status'],
+      data.tasks.map((task) => [
+        task.title,
+        task.projectName,
+        task.scheduledFor ? formatDay(task.scheduledFor) : 'Not scheduled',
+        taskStatusLabel(task, today),
+      ]),
+      { statusColumn: 3, columnWidths: { 1: 120, 2: 80, 3: 70 } },
+    )
   }
 
+  // ----- Crew and equipment -----
+  if (crew.length > 0 || equipment.length > 0) {
+    heading('Crew and equipment')
+    write('Workspace roster at the time this report was generated.', {
+      size: 8.5,
+      color: MUTED,
+      gap: 8,
+    })
+    if (crew.length > 0) {
+      write(`Crew (${crew.filter((member) => member.status === 'active').length} active of ${crew.length})`, {
+        size: 10,
+        bold: true,
+        gap: 4,
+      })
+      runTable(
+        ['Name', 'Role', 'Status'],
+        crew
+          .slice(0, 20)
+          .map((member) => [member.full_name, member.role, prettyStatus(member.status)]),
+        { statusColumn: 2, columnWidths: { 2: 80 } },
+      )
+      if (crew.length > 20) write(`${crew.length - 20} more not shown.`, { size: 8.5, color: MUTED })
+    }
+    if (equipment.length > 0) {
+      write(`Equipment (${equipment.length})`, { size: 10, bold: true, gap: 4 })
+      runTable(
+        ['Equipment', 'Type', 'Asset tag', 'Status'],
+        equipment
+          .slice(0, 20)
+          .map((item) => [
+            item.name,
+            item.equipment_type,
+            item.asset_tag ?? '-',
+            prettyStatus(item.status),
+          ]),
+        { statusColumn: 3, columnWidths: { 2: 70, 3: 80 } },
+      )
+      if (equipment.length > 20) {
+        write(`${equipment.length - 20} more not shown.`, { size: 8.5, color: MUTED })
+      }
+    }
+  }
+
+  // ----- Site updates, grouped by day -----
   heading(`Site updates (${data.updates.length})`)
   write(
-    `${data.updateCounts['Progress'] ?? 0} progress, ${data.updateCounts['Delay or issue'] ?? 0} delay or issue, ${data.updateCounts['Safety note'] ?? 0} safety note`,
-    { color: [71, 85, 105], gap: 8 },
+    `${data.updateCounts['Progress'] ?? 0} progress   |   ${delays} delay or issue   |   ${safety} safety note`,
+    { size: 9, color: SLATE, gap: 6 },
   )
   if (missingPhotos > 0) {
     write(
       `Note: ${missingPhotos} photo${missingPhotos === 1 ? '' : 's'} could not be included (no connection, or more than ${PDF_PHOTO_LIMIT} photos in this report).`,
-      { size: 9, color: [180, 83, 9], gap: 8 },
+      { size: 8.5, color: AMBER, gap: 6 },
     )
   }
+
   if (data.updates.length === 0) {
-    write('No site updates recorded for this period.', { color: [100, 116, 139] })
+    write('No site updates recorded for this period.', { color: MUTED })
   } else {
-    data.updates.forEach((update) => {
-      write(`${update.type.toUpperCase()} - ${formatDate(update.createdAt)}`, {
-        size: 8,
-        bold: true,
-        color: [82, 114, 11],
-        gap: 1,
-      })
-      write(update.text, { gap: 4 })
+    const sorted = [...data.updates].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    )
+    const groups = new Map<string, ReportUpdate[]>()
+    sorted.forEach((update) => {
+      const date = new Date(update.createdAt)
+      const key = Number.isNaN(date.getTime())
+        ? 'unknown'
+        : `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+      groups.set(key, [...(groups.get(key) ?? []), update])
+    })
 
-      const shots = (update.photoPaths ?? [])
-        .map((path) => photos.get(path))
-        .filter((shot): shot is PdfPhoto => Boolean(shot))
-
-      if (shots.length > 0) {
-        const gap = 8
-        const cellWidth = (maxWidth - gap) / 2
-        for (let index = 0; index < shots.length; index += 2) {
-          const sized = shots.slice(index, index + 2).map((shot) => {
-            const scale = Math.min(cellWidth / shot.width, 170 / shot.height)
-            return { shot, w: shot.width * scale, h: shot.height * scale }
+    groups.forEach((items) => {
+      const firstDate = new Date(items[0].createdAt)
+      const dayText = Number.isNaN(firstDate.getTime())
+        ? 'Date unavailable'
+        : firstDate.toLocaleDateString(undefined, {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
           })
-          const rowHeight = Math.max(...sized.map((item) => item.h))
-          ensureSpace(rowHeight + gap)
-          sized.forEach((item, column) => {
-            doc.addImage(
-              item.shot.dataUrl,
-              'JPEG',
-              margin + column * (cellWidth + gap),
-              y,
-              item.w,
-              item.h,
-            )
-          })
-          y += rowHeight + gap
-        }
-      }
+      ensureSpace(60)
       y += 6
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      textColor(NAVY)
+      doc.text(dayText, margin, y)
+      drawColor(LINE)
+      doc.setLineWidth(0.6)
+      doc.line(margin, y + 5, pageWidth - margin, y + 5)
+      y += 20
+
+      items.forEach((update) => {
+        ensureSpace(52)
+        const color = updateColor[update.type] ?? SLATE
+        const badgeWidth = drawBadge(update.type, color, margin, y)
+        const time = new Date(update.createdAt)
+        const timeText = Number.isNaN(time.getTime())
+          ? ''
+          : time.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+        doc.setFont('helvetica', 'normal')
+        doc.setFontSize(8)
+        textColor(MUTED)
+        doc.text(
+          `${timeText}   ${data.projectNameById[update.projectId] ?? 'Project'}`,
+          margin + badgeWidth + 8,
+          y,
+        )
+        y += 15
+        write(update.text, { size: 10, gap: 4 })
+
+        const shots = (update.photoPaths ?? [])
+          .map((path) => photos.get(path))
+          .filter((shot): shot is PdfPhoto => Boolean(shot))
+
+        if (shots.length > 0) {
+          const gap = 8
+          const cellWidth = (maxWidth - gap) / 2
+          for (let index = 0; index < shots.length; index += 2) {
+            const sized = shots.slice(index, index + 2).map((shot) => {
+              const scale = Math.min(cellWidth / shot.width, 170 / shot.height)
+              return { shot, w: shot.width * scale, h: shot.height * scale }
+            })
+            const rowHeight = Math.max(...sized.map((item) => item.h))
+            ensureSpace(rowHeight + gap)
+            sized.forEach((item, column) => {
+              doc.addImage(
+                item.shot.dataUrl,
+                'JPEG',
+                margin + column * (cellWidth + gap),
+                y,
+                item.w,
+                item.h,
+              )
+            })
+            y += rowHeight + gap
+          }
+        }
+        y += 8
+      })
+    })
+  }
+
+  // ----- Sign-off -----
+  ensureSpace(120)
+  heading('Sign-off')
+  y += 12
+  const signWidth = (maxWidth - 30) / 3
+  const signLabels = ['Prepared by', 'Reviewed by', 'Date']
+  signLabels.forEach((label, index) => {
+    const x = margin + index * (signWidth + 15)
+    if (index === 0) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(10)
+      textColor(INK)
+      const nameLines = doc.splitTextToSize(preparedBy || '', signWidth) as string[]
+      doc.text(nameLines[0] ?? '', x, y + 22)
+    }
+    drawColor(SLATE)
+    doc.setLineWidth(0.7)
+    doc.line(x, y + 30, x + signWidth, y + 30)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    textColor(MUTED)
+    doc.text(label, x, y + 42)
+  })
+  y += 56
+  signLabels.slice(0, 2).forEach((_, index) => {
+    const x = margin + index * (signWidth + 15)
+    drawColor(SLATE)
+    doc.line(x, y + 30, x + signWidth, y + 30)
+    doc.setFontSize(8)
+    textColor(MUTED)
+    doc.text('Signature', x, y + 42)
+  })
+
+  // ----- Footer on every page -----
+  const pageCount = doc.getNumberOfPages()
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page)
+    drawColor(LINE)
+    doc.setLineWidth(0.6)
+    doc.line(margin, pageHeight - 40, pageWidth - margin, pageHeight - 40)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    textColor(MUTED)
+    const footerLeft = doc.splitTextToSize(
+      `SITEPULSE  |  ${workspaceName}  |  ${data.projectLabel}`,
+      maxWidth - 80,
+    ) as string[]
+    doc.text(footerLeft[0] ?? '', margin, pageHeight - 26)
+    doc.text(`Page ${page} of ${pageCount}`, pageWidth - margin, pageHeight - 26, {
+      align: 'right',
     })
   }
 
@@ -620,9 +1101,23 @@ async function createReportFile(
   data: ReportData,
   workspaceName: string,
   preparedBy: string,
+  crew: ReportCrew[],
+  equipment: ReportEquipment[],
 ): Promise<{ file: File; missing: number }> {
-  const { loaded, missing } = await loadReportPhotos(data.updates)
-  const blob = buildReportPdf(data, workspaceName, preparedBy, loaded, missing)
+  const [{ loaded, missing }, logo] = await Promise.all([
+    loadReportPhotos(data.updates),
+    loadLogo(),
+  ])
+  const blob = buildReportPdf({
+    data,
+    workspaceName,
+    preparedBy,
+    photos: loaded,
+    missingPhotos: missing,
+    logo,
+    crew,
+    equipment,
+  })
   const file = new File([blob], `SITEPULSE-report-${todayValue()}.pdf`, {
     type: 'application/pdf',
   })
@@ -667,6 +1162,8 @@ function Reports({
   updates,
   workspaceName,
   preparedBy,
+  crewMembers = [],
+  equipment = [],
   onOpenDailyLog,
 }: ReportsProps) {
   const [projectId, setProjectId] = useState('all')
@@ -696,7 +1193,13 @@ function Reports({
     setReadyFile(null)
     setIsPreparing(true)
     try {
-      const { file, missing } = await createReportFile(data, workspaceName, preparedBy)
+      const { file, missing } = await createReportFile(
+        data,
+        workspaceName,
+        preparedBy,
+        crewMembers,
+        equipment,
+      )
       const outcome = await deliverReportFile(
         file,
         `SITEPULSE report · ${data.projectLabel}`,

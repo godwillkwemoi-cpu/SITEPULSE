@@ -1,10 +1,24 @@
 // SITEPULSE service worker: opens offline, stays fresh when online.
-const CACHE = 'sitepulse-v1' // bump this if you ever need to force a reset
+const CACHE = 'sitepulse-v6' // bump this if you ever need to force a reset
 const SHELL = ['/', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => {}),
+    (async () => {
+      const cache = await caches.open(CACHE)
+      await cache.addAll(SHELL).catch(() => {})
+      try {
+        // Read the live page and save every built file it uses
+        const response = await fetch('/', { cache: 'no-store' })
+        const html = await response.text()
+        const assets = Array.from(html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)).map(
+          (match) => match[1],
+        )
+        await Promise.all(assets.map((url) => cache.add(url).catch(() => {})))
+      } catch {
+        // Offline during install; the page will be saved on a later visit.
+      }
+    })(),
   )
   self.skipWaiting()
 })

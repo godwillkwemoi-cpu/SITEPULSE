@@ -3882,6 +3882,8 @@ function App() {
   workspaceName={selectedWorkspace.name}
   preparedBy={profileName.trim() || accountEmail}
   onOpenDailyLog={() => goToPage('daily-log')}
+crewMembers={crewMembers}
+equipment={equipment}
 />
       )}
 
