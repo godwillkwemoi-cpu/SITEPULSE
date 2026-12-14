@@ -427,6 +427,92 @@ function WorkspaceChooser({
   )
 }
 
+function SetPassword({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setErrorMessage('')
+
+    if (password.length < 8) {
+      setErrorMessage('Use at least 8 characters.')
+      return
+    }
+    if (password !== confirm) {
+      setErrorMessage('The passwords do not match.')
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password,
+        data: { password_set: true },
+      })
+      if (error) throw error
+      onDone()
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Could not save your password. Please try again.',
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#f4f4f0] px-5 py-10">
+      <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-lg sm:p-8">
+        <h1 className="text-2xl font-bold">Set your password</h1>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          Choose a password so you can sign in to SITEPULSE again later.
+        </p>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <label className="block text-sm font-semibold text-slate-700">
+            New password
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+            />
+          </label>
+          <label className="block text-sm font-semibold text-slate-700">
+            Confirm password
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+              className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+            />
+          </label>
+          {errorMessage && (
+            <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+              {errorMessage}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="w-full rounded-xl bg-lime-400 px-4 py-3 font-bold text-slate-950 hover:bg-lime-300 disabled:opacity-60"
+          >
+            {isSaving ? 'Saving…' : 'Save password'}
+          </button>
+        </form>
+      </section>
+    </main>
+  )
+}
+
 function isRunningAsInstalledApp() {
   return (
     window.matchMedia?.('(display-mode: standalone)').matches === true ||
@@ -514,6 +600,10 @@ function App() {
   const [isAppInstalled, setIsAppInstalled] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [needsPassword, setNeedsPassword] = useState(false)
+  const [isRecovering, setIsRecovering] = useState(() =>
+    window.location.hash.includes('type=recovery'),
+  )
   const [activePage, setActivePage] = useState<Page>('today')
   const [isPageLoading, setIsPageLoading] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
@@ -729,6 +819,14 @@ function App() {
       const session = data.session
       setAccountEmail(session?.user.email ?? '')
       setCurrentUserId(session?.user.id ?? null)
+      setNeedsPassword(
+        Boolean(session?.user.invited_at) &&
+          session?.user.user_metadata?.password_set !== true,
+      )
+      setNeedsPassword(
+        Boolean(session?.user.invited_at) &&
+          session?.user.user_metadata?.password_set !== true,
+      )
       const storedName = session?.user.user_metadata?.full_name ?? session?.user.user_metadata?.name ?? ''
       setProfileName(typeof storedName === 'string' ? storedName : '')
       setAuthStatus(session ? 'signed-in' : 'signed-out')
@@ -738,9 +836,14 @@ function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setIsRecovering(true)
       setAccountEmail(session?.user.email ?? '')
       setCurrentUserId(session?.user.id ?? null)
+      setNeedsPassword(
+        Boolean(session?.user.invited_at) &&
+          session?.user.user_metadata?.password_set !== true,
+      )
       const storedName = session?.user.user_metadata?.full_name ?? session?.user.user_metadata?.name ?? ''
       setProfileName(typeof storedName === 'string' ? storedName : '')
       setAuthStatus(session ? 'signed-in' : 'signed-out')
@@ -2217,6 +2320,18 @@ function App() {
         initialMode={publicEntryView}
         onContinueDemo={() => setAuthStatus('signed-in')}
         onBackToLanding={() => setPublicEntryView('landing')}
+      />
+    )
+  }
+
+  if (needsPassword || isRecovering) {
+    return (
+      <SetPassword
+        onDone={() => {
+          setNeedsPassword(false)
+          setIsRecovering(false)
+          window.history.replaceState(null, '', window.location.pathname)
+        }}
       />
     )
   }
