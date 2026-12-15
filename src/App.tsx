@@ -145,7 +145,7 @@ function fromSupabaseTask(task: SupabaseTask, projectName: string): Task {
   const status: TaskStatus =
     task.status === 'in_progress'
       ? 'In progress'
-      : task.status === 'completed'
+      : task.status === 'complete'
         ? 'Complete'
         : 'Planned'
 
@@ -163,7 +163,7 @@ function fromSupabaseTask(task: SupabaseTask, projectName: string): Task {
 
 function toSupabaseTaskStatus(status: TaskStatus): SupabaseTaskStatus {
   if (status === 'In progress') return 'in_progress'
-  if (status === 'Complete') return 'completed'
+  if (status === 'Complete') return 'complete'
   return 'planned'
 }
 
@@ -1504,7 +1504,7 @@ function App() {
           )
         ) {
           const results = await Promise.allSettled(
-            openTasks.map((task) => updateTaskStatus(task.id, 'completed')),
+            openTasks.map((task) => updateTaskStatus(task.id, 'complete')),
           )
           const updatedById = new Map<string, SupabaseTask>()
           results.forEach((result) => {

@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 
-export type TaskStatus = 'planned' | 'in_progress' | 'completed'
+export type TaskStatus = 'planned' | 'in_progress' | 'complete'
 
 export type Task = {
   id: string
