@@ -7,6 +7,7 @@ import Reports from './Reports'
 import LoadingSkeleton from './LoadingSkeleton'
 import PhotoGrid from './PhotoGrid'
 import PhotoPicker from './PhotoPicker'
+import FeedbackButton from './FeedbackButton'
 import { createProject, loadProjects, type Project } from './lib/projects'
 import {
   createTask,
@@ -4003,6 +4004,13 @@ equipment={equipment}
       )}
 
       </div>
+
+      <FeedbackButton
+        page={activePage}
+        role={selectedWorkspace.role}
+        workspaceName={selectedWorkspace.name}
+        isOnline={isOnline}
+      />
 
       <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-3 py-2 backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-lg items-center justify-around">
