@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ScreenshotsSection from './ScreenshotsSection'
 import {
   Activity,
   ArrowRight,
@@ -400,7 +401,9 @@ function LandingPage({
         </div>
       </section>
 
-      <section id="site-problems" className="scroll-mt-24 px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
+      <ScreenshotsSection apkUrl={APK_URL} />
+
+      <section id="site-problems"className="scroll-mt-24 px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
         <div className="mx-auto max-w-7xl">
           <div data-reveal="" className="sitepulse-reveal mx-auto max-w-3xl text-center">
             <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#648512]">The site-level problems</p>
