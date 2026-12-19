@@ -1,5 +1,5 @@
 // SITEPULSE service worker: opens offline, stays fresh when online.
-const CACHE = 'sitepulse-v10' // bump this if you ever need to force a reset
+const CACHE = 'sitepulse-v11' // bump this if you ever need to force a reset
 const SHELL = ['/', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -32,7 +32,7 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-function networkFirst(request, fallbackUrl, timeoutMs = 4000) {
+function networkFirst(request, fallbackUrl, timeoutMs = 10000) {
   return new Promise((resolve) => {
     const timer = setTimeout(async () => {
       const cached = (await caches.match(request)) || (fallbackUrl && (await caches.match(fallbackUrl)))
@@ -66,7 +66,9 @@ self.addEventListener('fetch', (event) => {
 
   // Page loads: network first, fall back to the saved app shell
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, '/'))
+    // Files opened directly (images, PDFs) must never fall back to the app page.
+    const isFile = /\.[a-z0-9]+$/i.test(url.pathname)
+    event.respondWith(networkFirst(request, isFile ? undefined : '/'))
     return
   }
 
