@@ -61,6 +61,7 @@ type ReportsProps = {
   crewMembers?: ReportCrew[]
   equipment?: ReportEquipment[]
   onOpenDailyLog?: () => void
+  onReportShared?: () => void
 }
 
 type RangeKey = 'all' | 'today' | 'week' | 'month' | 'custom'
@@ -1165,6 +1166,7 @@ function Reports({
   crewMembers = [],
   equipment = [],
   onOpenDailyLog,
+  onReportShared,
 }: ReportsProps) {
   const [projectId, setProjectId] = useState('all')
   const [range, setRange] = useState<RangeKey>('today')
@@ -1206,6 +1208,7 @@ function Reports({
         false,
       )
       if (outcome === 'needs-tap') setReadyFile({ file, signature: reportSignature })
+      if (outcome === 'shared' || outcome === 'downloaded') onReportShared?.()
       if (missing > 0) {
         setShareMessage(
           `${missing} photo${missing === 1 ? ' was' : 's were'} left out of the PDF (no connection, or over the ${PDF_PHOTO_LIMIT}-photo limit).`,
@@ -1225,7 +1228,10 @@ function Reports({
       `SITEPULSE report · ${data.projectLabel}`,
       true,
     )
-    if (outcome === 'shared' || outcome === 'downloaded') setReadyFile(null)
+     if (outcome === 'shared' || outcome === 'downloaded') {
+      setReadyFile(null)
+      onReportShared?.()
+    }
   }
 
   return (

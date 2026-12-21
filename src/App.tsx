@@ -8,6 +8,7 @@ import LoadingSkeleton from './LoadingSkeleton'
 import PhotoGrid from './PhotoGrid'
 import PhotoPicker from './PhotoPicker'
 import FeedbackButton from './FeedbackButton'
+import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
 import { createProject, loadProjects, type Project } from './lib/projects'
 import {
   createTask,
@@ -602,6 +603,7 @@ function App() {
   const [accountEmail, setAccountEmail] = useState('')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [needsPassword, setNeedsPassword] = useState(false)
+  const [guideTick, setGuideTick] = useState(0)
   const [isRecovering, setIsRecovering] = useState(() =>
     window.location.hash.includes('type=recovery'),
   )
@@ -2809,6 +2811,26 @@ function App() {
             )}
           </section>
 
+          <GettingStarted
+            workspaceId={selectedWorkspace.id}
+            userId={currentUserId}
+            role={selectedWorkspace.role}
+            dataReady={projectsStatus === 'ready' && !resourcesLoading}
+            hasProject={projects.length > 0}
+            hasTask={tasks.length > 0}
+            hasUpdate={updates.length > 0}
+            hasResources={crewMembers.length > 0 || equipment.length > 0}
+            refreshKey={guideTick}
+            onAddProject={() => {
+              setProjectFormError('')
+              setIsProjectOpen(true)
+            }}
+            onAddTask={openTaskForm}
+            onAddUpdate={openUpdateForm}
+            onOpenResources={() => openResourcesForm('crew')}
+            onOpenReports={() => goToPage('reports')}
+          />
+
           <section className="grid items-stretch gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.85fr)]">
             <div
               style={{
@@ -3922,6 +3944,19 @@ function App() {
               <p className="text-sm leading-6 text-slate-600">
                 Need help with workspace access, projects, or site records? Contact your workspace owner or administrator.
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentUserId) {
+                    resetGuide(selectedWorkspace.id, currentUserId)
+                    setGuideTick((n) => n + 1)
+                  }
+                  goToPage('today')
+                }}
+                className="mt-3 min-h-11 text-sm font-semibold text-[#446108] underline decoration-lime-400 underline-offset-4 hover:text-slate-900"
+              >
+                Show the getting started guide again
+              </button>
               <div className="mt-4 rounded-2xl bg-slate-50 p-4">
                 <p className="font-semibold">About SITEPULSE</p>
                 <p className="mt-1 text-sm leading-6 text-slate-600">
@@ -3999,6 +4034,12 @@ function App() {
   preparedBy={profileName.trim() || accountEmail}
   onOpenDailyLog={() => goToPage('daily-log')}
 crewMembers={crewMembers}
+  onReportShared={() => {
+    if (currentUserId) {
+      markReportShared(selectedWorkspace.id, currentUserId)
+      setGuideTick((n) => n + 1)
+    }
+  }}
 equipment={equipment}
 />
       )}
