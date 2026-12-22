@@ -1,5 +1,5 @@
 // SITEPULSE service worker: opens offline, stays fresh when online.
-const CACHE = 'sitepulse-v12' // bump this if you ever need to force a reset
+const CACHE = 'sitepulse-v13' // bump this if you ever need to force a reset
 const SHELL = ['/', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
