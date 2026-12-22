@@ -9,6 +9,7 @@ import PhotoGrid from './PhotoGrid'
 import PhotoPicker from './PhotoPicker'
 import FeedbackButton from './FeedbackButton'
 import AiImprove from './AiImprove'
+import AiAssistant from './AiAssistant'
 import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
 import { createProject, loadProjects, type Project } from './lib/projects'
 import {
@@ -2812,6 +2813,8 @@ function App() {
             )}
           </section>
 
+          
+
           <GettingStarted
             workspaceId={selectedWorkspace.id}
             userId={currentUserId}
@@ -4046,6 +4049,8 @@ equipment={equipment}
       )}
 
       </div>
+
+      <AiAssistant key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
 
       <FeedbackButton
         page={activePage}

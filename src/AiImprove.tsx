@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Sparkles } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 export default function AiImprove({ text, onAccept }: { text: string; onAccept: (t: string) => void }) {
@@ -19,7 +20,8 @@ export default function AiImprove({ text, onAccept }: { text: string; onAccept: 
   return (
     <div className="space-y-2">
       <button type="button" onClick={improve} disabled={busy || !text.trim()}
-        className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">
+        className="inline-flex items-center gap-2 rounded-xl border border-lime-400/40 bg-[#101a2a] px-4 py-2.5 text-sm font-semibold text-white transition hover:border-lime-400 disabled:opacity-50">
+        <Sparkles size={16} className="text-lime-400" />
         {busy ? "Improving..." : "Improve with AI"}
       </button>
       {error && <p className="text-sm text-red-700">{error}</p>}
