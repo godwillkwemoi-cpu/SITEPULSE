@@ -8,6 +8,7 @@ import LoadingSkeleton from './LoadingSkeleton'
 import PhotoGrid from './PhotoGrid'
 import PhotoPicker from './PhotoPicker'
 import FeedbackButton from './FeedbackButton'
+import AiImprove from './AiImprove'
 import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
 import { createProject, loadProjects, type Project } from './lib/projects'
 import {
@@ -4597,6 +4598,7 @@ equipment={equipment}
                     className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal leading-6 text-base sm:text-sm"
                   />
                 </label>
+                <AiImprove text={updateText} onAccept={setUpdateText} />
                 <label className="block text-sm font-medium">
                   Type
                   <select
