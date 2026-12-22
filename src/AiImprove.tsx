@@ -20,7 +20,7 @@ export default function AiImprove({ text, onAccept }: { text: string; onAccept: 
     <div className="space-y-2">
       <button type="button" onClick={improve} disabled={busy || !text.trim()}
         className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">
-        {busy ? "Improving..." : "✨ Improve with AI"}
+        {busy ? "Improving..." : "Improve with AI"}
       </button>
       {error && <p className="text-sm text-red-700">{error}</p>}
       {draft && (

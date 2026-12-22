@@ -7,10 +7,15 @@ const cors = {
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: cors });
 
-const SYSTEM = `You help civil engineers write site updates.
+const IMPROVE = `You help civil engineers write site updates.
 Rewrite the rough note in clear, short, professional English.
 Use only facts from the note. Never invent quantities, times, names or causes.
 Reply with the rewritten note only, in plain text.`;
+
+const REPORT = `You write daily site reports for civil engineers from their site updates.
+Use these headings: Summary, Progress, Delays and Issues, Safety.
+Use only facts from the updates. Never invent quantities, times, names, causes or weather.
+If a heading has nothing, write "None recorded". Use plain text, no markdown.`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -23,8 +28,8 @@ Deno.serve(async (req) => {
   const { data: { user } } = await supabase.auth.getUser(token);
   if (!user) return reply({ error: "Please log in" }, 401);
 
-  const { message } = await req.json();
-  if (typeof message !== "string" || !message.trim() || message.length > 4000) {
+  const { message, mode } = await req.json();
+  if (typeof message !== "string" || !message.trim() || message.length > 12000) {
     return reply({ error: "Invalid message" }, 400);
   }
 
@@ -37,7 +42,7 @@ Deno.serve(async (req) => {
     body: JSON.stringify({
       model: "openai/gpt-oss-20b",
       messages: [
-        { role: "system", content: SYSTEM },
+        { role: "system", content: mode === "report" ? REPORT : IMPROVE },
         { role: "user", content: message },
       ],
     }),

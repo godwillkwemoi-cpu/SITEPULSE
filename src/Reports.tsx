@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { PHOTO_BUCKET } from './lib/site-updates'
-
+import AiSummary from './AiSummary'
 type ReportTask = {
   title: string
   status: string
@@ -67,6 +67,7 @@ type ReportsProps = {
 type RangeKey = 'all' | 'today' | 'week' | 'month' | 'custom'
 
 type ReportData = {
+    aiSummary?: string
   projectLabel: string
   periodLabel: string
   projects: ReportProject[]
@@ -612,16 +613,19 @@ function buildReportPdf(args: {
     y += options.gap ?? 4
   }
 
+  let section = 0
   function heading(title: string) {
-    y += 14
-    ensureSpace(40)
-    fillColor(LIME)
-    doc.rect(margin, y - 11, 4, 15, 'F')
+    y += 16
+    ensureSpace(60)
+    section += 1
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(12.5)
+    doc.setFontSize(11)
     textColor(NAVY)
-    doc.text(title, margin + 12, y)
-    y += 14
+    doc.text(section + '.  ' + title.toUpperCase(), margin, y)
+    drawColor(NAVY)
+    doc.setLineWidth(0.8)
+    doc.line(margin, y + 6, pageWidth - margin, y + 6)
+    y += 22
   }
 
   function drawBadge(label: string, color: RGB, x: number, baseline: number): number {
@@ -646,18 +650,18 @@ function buildReportPdf(args: {
       head: [head],
       body,
       margin: { left: margin, right: margin, bottom: 56 },
-      theme: 'plain',
+      theme: 'grid',
       styles: {
         fontSize: 9,
         cellPadding: { top: 6, bottom: 6, left: 6, right: 6 },
         textColor: INK,
         lineColor: LINE,
-        lineWidth: { bottom: 0.6 },
+        lineWidth: 0.6,
         overflow: 'linebreak',
       },
       headStyles: {
-        fillColor: options.headColor ?? NAVY,
-        textColor: WHITE,
+        fillColor: [241, 245, 249],
+        textColor: options.headColor ?? NAVY,
         fontStyle: 'bold',
         fontSize: 8.5,
       },
@@ -684,130 +688,90 @@ function buildReportPdf(args: {
   }
 
   // ----- Header band -----
-  fillColor(NAVY)
-  doc.rect(0, 0, pageWidth, 108, 'F')
-  fillColor(LIME)
-  doc.rect(0, 108, pageWidth, 3, 'F')
+  const safety = data.updateCounts['Safety note'] ?? 0
+  const delays = data.updateCounts['Delay or issue'] ?? 0
+
+  function put(value: string, x: number, top: number, size: number, color: RGB, bold = false, align: 'left' | 'right' | 'center' = 'left') {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal')
+    doc.setFontSize(size)
+    textColor(color)
+    doc.text(value, x, top, { align })
+  }
 
   let brandX = margin
   if (logo) {
     try {
-      doc.addImage(logo, 'PNG', margin, 24, 38, 38)
-      brandX = margin + 48
+      doc.addImage(logo, 'PNG', margin, 32, 34, 34)
+      brandX = margin + 44
     } catch {
       brandX = margin
     }
   }
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(13)
-  textColor(WHITE)
-  doc.text('SITE', brandX, 41)
-  const siteWidth = doc.getTextWidth('SITE')
-  textColor(LIME)
-  doc.text('PULSE', brandX + siteWidth, 41)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8.5)
-  textColor([148, 163, 184])
-  doc.text('SITE PROGRESS REPORT', brandX, 55)
+  doc.setFontSize(14)
+  const company = doc.splitTextToSize(workspaceName, 280) as string[]
+  put(company[0] ?? '', brandX, 47, 14, NAVY, true)
+  put('Prepared with SitePulse', brandX, 61, 8, MUTED)
+  put('Ref: SP-' + todayValue().replace(/-/g, ''), pageWidth - margin, 47, 9, NAVY, true, 'right')
+  put(formatDate(new Date()), pageWidth - margin, 61, 8, MUTED, false, 'right')
+  fillColor(NAVY)
+  doc.rect(margin, 78, maxWidth, 2, 'F')
+  fillColor(LIME)
+  doc.rect(margin, 78, 90, 2, 'F')
 
-  doc.setFontSize(8.5)
-  doc.text(`Generated ${formatDate(new Date())}`, pageWidth - margin, 41, { align: 'right' })
+  put(data.periodLabel.startsWith('Today') ? 'DAILY SITE REPORT' : 'SITE PROGRESS REPORT', margin, 112, 20, NAVY, true)
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(21)
-  textColor(WHITE)
-  const titleLines = doc.splitTextToSize(data.projectLabel, maxWidth) as string[]
-  doc.text(titleLines[0] ?? '', margin, 93)
-
-  y = 132
-
-  // ----- Meta row -----
-  const metaItems: Array<[string, string]> = [
-    ['Workspace', workspaceName],
-    ['Prepared by', preparedBy || 'Not specified'],
-    ['Period', data.periodLabel],
-  ]
-  const metaWidth = maxWidth / 3
-  metaItems.forEach(([label, value], index) => {
-    const x = margin + index * metaWidth
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(7)
-    textColor(MUTED)
-    doc.text(label.toUpperCase(), x, y)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
-    textColor(INK)
-    const valueLines = doc.splitTextToSize(value, metaWidth - 10) as string[]
-    doc.text(valueLines[0] ?? '', x, y + 13)
+  autoTable(doc, {
+    startY: 124,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    styles: { fontSize: 9, cellPadding: 7, textColor: INK, lineColor: LINE, lineWidth: 0.6 },
+    columnStyles: {
+      0: { cellWidth: 80, fontStyle: 'bold', fillColor: [248, 250, 252] },
+      2: { cellWidth: 80, fontStyle: 'bold', fillColor: [248, 250, 252] },
+    },
+    body: [
+      ['Project', data.projectLabel, 'Period', data.periodLabel],
+      ['Company', workspaceName, 'Prepared by', preparedBy || 'Not specified'],
+    ],
   })
-  y += 34
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 20
 
-  // ----- Status banner -----
-  const safety = data.updateCounts['Safety note'] ?? 0
-  const delays = data.updateCounts['Delay or issue'] ?? 0
   const flags: string[] = []
-  if (data.overdue.length > 0) {
-    flags.push(`${data.overdue.length} overdue task${data.overdue.length === 1 ? '' : 's'}`)
-  }
-  if (safety > 0) flags.push(`${safety} safety note${safety === 1 ? '' : 's'}`)
-  if (delays > 0) flags.push(`${delays} delay or issue${delays === 1 ? '' : 's'}`)
+  if (data.overdue.length > 0) flags.push(data.overdue.length + ' overdue task(s)')
+  if (safety > 0) flags.push(safety + ' safety note(s)')
+  if (delays > 0) flags.push(delays + ' delay(s) or issue(s)')
+  const tone: RGB = flags.length === 0 ? GREEN : safety > 0 || data.overdue.length > 0 ? RED : AMBER
+  fillColor(tone)
+  doc.rect(margin, y - 9, 4, 13, 'F')
+  put(flags.length ? 'Attention needed: ' + flags.join(', ') : 'No overdue tasks, delays or safety notes recorded', margin + 12, y, 10, tone, true)
+  y += 18
 
-  const isCritical = safety > 0 || data.overdue.length > 0
-  const bannerTone: RGB = flags.length === 0 ? GREEN : isCritical ? RED : AMBER
-  const bannerFill: RGB =
-    flags.length === 0 ? [236, 253, 245] : isCritical ? [254, 242, 242] : [255, 251, 235]
-  fillColor(bannerFill)
-  drawColor(bannerTone)
-  doc.setLineWidth(0.8)
-  doc.roundedRect(margin, y, maxWidth, 30, 5, 5, 'FD')
-  fillColor(bannerTone)
-  doc.roundedRect(margin, y, 5, 30, 2, 2, 'F')
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(10)
-  textColor(bannerTone)
-  doc.text(
-    flags.length === 0
-      ? 'On track: no overdue tasks, delays or safety notes in this period.'
-      : `Attention needed: ${flags.join(', ')}.`,
-    margin + 16,
-    y + 19,
-  )
-  y += 46
-
-  // ----- KPI cards -----
-  const kpis: Array<{ label: string; value: string; tone: RGB }> = [
-    { label: 'Overall progress', value: `${data.averageProgress}%`, tone: NAVY },
-    { label: 'Tasks completed', value: `${data.completed}/${data.tasks.length}`, tone: GREEN },
-    { label: 'Overdue tasks', value: String(data.overdue.length), tone: data.overdue.length > 0 ? RED : MUTED },
-    { label: 'Site updates', value: String(data.updates.length), tone: NAVY },
-    { label: 'Delays or issues', value: String(delays), tone: delays > 0 ? AMBER : MUTED },
-    { label: 'Safety notes', value: String(safety), tone: safety > 0 ? RED : MUTED },
+  const figures: Array<[string, string]> = [
+    [data.averageProgress + '%', 'PROGRESS'],
+    [data.completed + '/' + data.tasks.length, 'TASKS DONE'],
+    [String(data.overdue.length), 'OVERDUE'],
+    [String(data.updates.length), 'UPDATES'],
+    [String(delays), 'DELAYS'],
+    [String(safety), 'SAFETY'],
   ]
-  const cardGap = 10
-  const cardWidth = (maxWidth - cardGap * 2) / 3
-  const cardHeight = 58
-  ensureSpace(cardHeight * 2 + cardGap)
-  kpis.forEach((kpi, index) => {
-    const column = index % 3
-    const row = Math.floor(index / 3)
-    const x = margin + column * (cardWidth + cardGap)
-    const top = y + row * (cardHeight + cardGap)
-    fillColor([248, 250, 252])
-    drawColor(LINE)
-    doc.setLineWidth(0.6)
-    doc.roundedRect(x, top, cardWidth, cardHeight, 6, 6, 'FD')
-    fillColor(kpi.tone)
-    doc.roundedRect(x + 8, top + 10, 3, cardHeight - 20, 1.5, 1.5, 'F')
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(7.5)
-    textColor(MUTED)
-    doc.text(kpi.label.toUpperCase(), x + 18, top + 20)
-    doc.setFontSize(21)
-    textColor(kpi.tone)
-    doc.text(kpi.value, x + 18, top + 45)
+  const column = maxWidth / figures.length
+  drawColor(LINE)
+  doc.setLineWidth(0.8)
+  doc.line(margin, y, pageWidth - margin, y)
+  doc.line(margin, y + 52, pageWidth - margin, y + 52)
+  figures.forEach(([value, label], index) => {
+    const centre = margin + column * index + column / 2
+    put(value, centre, y + 26, 18, NAVY, true, 'center')
+    put(label, centre, y + 41, 7, MUTED, false, 'center')
   })
-  y += cardHeight * 2 + cardGap + 4
+  y += 70
 
+
+    if (data.aiSummary) {
+    heading('Report summary')
+    write(data.aiSummary, { gap: 6 })
+    write(`Drafted with AI, reviewed and approved by ${preparedBy}.`, { size: 8.5, color: MUTED })
+  }
   // ----- Project progress -----
   heading('Project progress')
   if (data.projects.length === 0) {
@@ -1185,6 +1149,9 @@ function Reports({
     toDate,
   )
 
+    const [approval, setApproval] = useState({ key: '', text: '' })
+  const summaryKey = reportSignature + data.updates.map((u) => u.id + u.text).join()
+  data.aiSummary = approval.key === summaryKey ? approval.text : ''
   const completionPercent =
     data.tasks.length === 0 ? 0 : Math.round((data.completed / data.tasks.length) * 100)
 
@@ -1280,6 +1247,13 @@ function Reports({
           </button>
         </div>
       )}
+
+            <AiSummary
+        key={summaryKey}
+        data={data}
+        approved={Boolean(data.aiSummary)}
+        onApprove={(text) => { setApproval({ key: summaryKey, text }); setReadyFile(null) }}
+      />
       {shareMessage && (
         <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           {shareMessage}
