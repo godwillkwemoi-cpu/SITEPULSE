@@ -576,6 +576,30 @@ function writePendingUpdates(list: PendingUpdate[]) {
   }
 }
 
+// Offline, an expired login cannot be renewed. Use the login saved on this phone so the
+// person can still open their saved data. Every request to the server still needs a valid login.
+function readStoredUser(): { id: string; email: string; name: string } | null {
+  try {
+    const key = Object.keys(localStorage).find(
+      (k) => k.startsWith('sb-') && k.endsWith('-auth-token'),
+    )
+    if (!key) return null
+    const parsed = JSON.parse(localStorage.getItem(key) ?? 'null') as {
+      user?: {
+        id?: string
+        email?: string
+        user_metadata?: { full_name?: unknown; name?: unknown }
+      }
+    } | null
+    const user = parsed?.user
+    if (!user?.id) return null
+    const name = user.user_metadata?.full_name ?? user.user_metadata?.name ?? ''
+    return { id: user.id, email: user.email ?? '', name: typeof name === 'string' ? name : '' }
+  } catch {
+    return null
+  }
+}
+
 const WORKSPACE_CACHE_KEY = 'sitepulse.cache.workspaces'
 
 function readCachedWorkspaces(userId: string): Workspace[] {
@@ -816,6 +840,20 @@ function App() {
 
       if (!mounted) return
 
+      const networkProblem =
+        !navigator.onLine ||
+        (error as { name?: string } | null)?.name === 'AuthRetryableFetchError'
+      if ((error || !data.session) && networkProblem) {
+        const stored = readStoredUser()
+        if (stored) {
+          setAccountEmail(stored.email)
+          setCurrentUserId(stored.id)
+          setProfileName(stored.name)
+          setAuthStatus('signed-in')
+          return
+        }
+      }
+
       if (error) {
         setAuthStatus('signed-out')
         return
@@ -843,6 +881,7 @@ function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') setIsRecovering(true)
+      if (event === 'INITIAL_SESSION' && !session && readStoredUser()) return
       setAccountEmail(session?.user.email ?? '')
       setCurrentUserId(session?.user.id ?? null)
       setNeedsPassword(
@@ -915,18 +954,17 @@ function App() {
       setWorkspaceStatus('checking')
       setWorkspaceError('')
 
-      const { data: sessionData } = await supabase.auth.getSession()
+      const userId =
+        readStoredUser()?.id ?? (await supabase.auth.getSession()).data.session?.user.id
       if (cancelled) return
 
-      const sessionUser = sessionData.session?.user
-      if (!sessionUser) {
+      if (!userId) {
         setWorkspaceError('Could not confirm your account.')
         setWorkspaceStatus('error')
         return
       }
-      const userId = sessionUser.id
 
-      function openFromCache(): boolean {
+      const openFromCache = (): boolean => {
         const cached = readCachedWorkspaces(userId)
         if (cached.length === 0) return false
         setWorkspaces(cached)
@@ -939,6 +977,9 @@ function App() {
         }
         return true
       }
+
+      // Show the saved workspace straight away, then refresh from the network behind it.
+      openFromCache()
 
       const { data: membershipRows, error: membershipError } = await supabase
         .from('organization_members')
@@ -1042,7 +1083,13 @@ function App() {
     let cancelled = false
 
     async function fetchProjects() {
-      setProjectsStatus('loading')
+      const cachedFirst = readCache<Project[]>(`projects.${workspaceId}`)
+      if (cachedFirst) {
+        setProjects(cachedFirst)
+        setProjectsStatus('ready')
+      } else {
+        setProjectsStatus('loading')
+      }
       setProjectsError('')
 
       try {
@@ -1092,6 +1139,18 @@ function App() {
 
     async function fetchTasks() {
       setTaskError('')
+
+      const cachedFirst = readCache<SupabaseTask[]>(`tasks.${organizationId}`)
+      if (cachedFirst) {
+        setTasks(
+          cachedFirst.map((task) =>
+            fromSupabaseTask(
+              task,
+              projects.find((project) => project.id === task.project_id)?.name ?? 'Project',
+            ),
+          ),
+        )
+      }
 
       try {
             const loadedTasks = await loadTasks(organizationId)
@@ -1152,6 +1211,18 @@ function App() {
 
     async function fetchSiteUpdates() {
       setSiteUpdateError('')
+
+      const cachedFirst = readCache<SiteUpdateRecord[]>(`updates.${organizationId}`)
+      if (cachedFirst) {
+        setUpdates(
+          cachedFirst.map((record) =>
+            fromSupabaseUpdate(
+              record,
+              projects.find((project) => project.id === record.project_id)?.name ?? 'Project',
+            ),
+          ),
+        )
+      }
 
       try {
         const records = await loadSiteUpdates(organizationId)

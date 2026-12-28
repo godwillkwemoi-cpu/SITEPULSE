@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import * as Sentry from '@sentry/react'
 import './index.css'
 import App from './App.tsx'
+import UpdatePrompt from './UpdatePrompt'
 
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN as string | undefined
 
@@ -27,7 +28,8 @@ createRoot(document.getElementById('root')!).render(
         </main>
       }
     >
-      <App />
+            <App />
+      <UpdatePrompt />
     </Sentry.ErrorBoundary>
   </StrictMode>,
 )

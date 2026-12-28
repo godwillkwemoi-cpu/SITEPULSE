@@ -68,7 +68,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     // Files opened directly (images, PDFs) must never fall back to the app page.
     const isFile = /\.[a-z0-9]+$/i.test(url.pathname)
-    event.respondWith(networkFirst(request, isFile ? undefined : '/'))
+    event.respondWith(networkFirst(request, isFile ? undefined : '/', isFile ? 10000 : 3000))
     return
   }
 
