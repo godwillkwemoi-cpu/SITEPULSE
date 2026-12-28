@@ -1,5 +1,4 @@
 // Health check for UptimeRobot: returns 200 only if the Supabase database answers.
-const TABLE = 'projects';
 
 export async function GET() {
   const url = process.env.VITE_SUPABASE_URL;
@@ -10,7 +9,7 @@ export async function GET() {
   }
 
   try {
-    const res = await fetch(`${url}/rest/v1/${TABLE}?select=id&limit=1`, {
+    const res = await fetch(`${url}/rest/v1/rpc/health_check`, {
       headers: { apikey: key },
       signal: AbortSignal.timeout(8000),
     });
