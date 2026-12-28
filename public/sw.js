@@ -1,5 +1,5 @@
 // SITEPULSE service worker: opens offline, stays fresh when online.
-const CACHE = 'sitepulse-v14' // bump this if you ever need to force a reset
+const CACHE = 'sitepulse-v15' // bump this if you ever need to force a reset
 const SHELL = ['/', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -62,7 +62,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return // leave Supabase etc. alone
-  if (url.pathname.startsWith('/downloads/') || url.pathname.startsWith('/.well-known/')) return
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/downloads/') || url.pathname.startsWith('/.well-known/')) return
 
   // Page loads: network first, fall back to the saved app shell
   if (request.mode === 'navigate') {
