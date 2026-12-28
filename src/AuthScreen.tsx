@@ -172,6 +172,26 @@ function AuthScreen({
     }
   }
 
+    async function handleGoogleSignIn() {
+    setMessage('')
+    setErrorMessage('')
+    setIsSubmitting(true)
+    setRememberMePreference(rememberMe)
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+        queryParams: { prompt: 'select_account' }, // always show the email chooser
+      },
+    })
+
+    if (error) {
+      setErrorMessage(error.message)
+      setIsSubmitting(false)
+    }
+  }
+
   function switchMode(signUp: boolean) {
     setIsSignUp(signUp)
     setIsForgotPassword(false)
@@ -427,6 +447,24 @@ function AuthScreen({
                 Sign in
               </button>
               </div>
+            )}
+
+                        {!isForgotPassword && !isPasswordRecovery && (
+              <>
+                <button
+  type="button"
+  onClick={() => void handleGoogleSignIn()}
+  disabled={isSubmitting}
+  className="flex w-full justify-center rounded-md focus:outline-none focus:ring-4 focus:ring-lime-100 disabled:opacity-60"
+>
+  <img src="/google-button.png" alt="Sign in with Google" className="h-11 w-auto" />
+</button>
+                <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
+                  <span className="h-px flex-1 bg-slate-200" />
+                  or use your email
+                  <span className="h-px flex-1 bg-slate-200" />
+                </div>
+              </>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
