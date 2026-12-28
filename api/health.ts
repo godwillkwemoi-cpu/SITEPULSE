@@ -25,3 +25,6 @@ function reply(message: string, status: number) {
     headers: { 'Cache-Control': 'no-store' },
   });
 }
+
+// UptimeRobot can check with HEAD instead of GET
+export const HEAD = GET;
