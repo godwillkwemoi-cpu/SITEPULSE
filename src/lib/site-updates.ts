@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
+import { PHOTO_BUCKET, flushOutbox, remember, save, withPending } from './offline'
 
-export const PHOTO_BUCKET = 'site-photos'
+export { PHOTO_BUCKET }
 export const MAX_PHOTOS_PER_UPDATE = 4
 
 export type SiteUpdateRecord = {
@@ -19,7 +20,7 @@ type CreateSiteUpdateInput = {
   projectId: string
   updateType: string
   body: string
-  photoPaths?: string[]
+  photos?: Blob[]
 }
 
 const siteUpdateColumns =
@@ -32,6 +33,8 @@ export async function loadSiteUpdates(
     throw new Error('A workspace is required to load site updates.')
   }
 
+  await flushOutbox()
+
   const { data, error } = await supabase
     .from('site_updates')
     .select(siteUpdateColumns)
@@ -40,7 +43,11 @@ export async function loadSiteUpdates(
 
   if (error) throw error
 
-  return (data ?? []) as SiteUpdateRecord[]
+  return withPending((data ?? []) as SiteUpdateRecord[], 'site_updates', organizationId, (row) => ({
+    ...(row as unknown as SiteUpdateRecord),
+    // Photos still on the phone have no online link yet.
+    photo_paths: [],
+  }))
 }
 
 // Shrinks a phone photo to about 1600 px on its longest side as a JPEG.
@@ -77,22 +84,6 @@ export async function compressImage(
   return blob
 }
 
-// Files are stored as <organization_id>/<project_id>/<random name>.jpg
-export async function uploadSitePhoto(
-  organizationId: string,
-  projectId: string,
-  photo: Blob,
-): Promise<string> {
-  const path = `${organizationId}/${projectId}/${crypto.randomUUID()}.jpg`
-
-  const { error } = await supabase.storage
-    .from(PHOTO_BUCKET)
-    .upload(path, photo, { contentType: 'image/jpeg', upsert: false })
-
-  if (error) throw error
-  return path
-}
-
 // The bucket is private, so photos are shown through short-lived links.
 export async function getPhotoUrls(
   paths: string[],
@@ -118,7 +109,7 @@ export async function createSiteUpdate(
 ): Promise<SiteUpdateRecord> {
   const body = input.body.trim()
   const updateType = input.updateType.trim()
-  const photoPaths = input.photoPaths ?? []
+  const blobs = input.photos ?? []
 
   if (!input.organizationId) {
     throw new Error('A workspace is required to save a site update.')
@@ -132,29 +123,27 @@ export async function createSiteUpdate(
     throw new Error('Enter the update details and choose an update type.')
   }
 
-  if (photoPaths.length > MAX_PHOTOS_PER_UPDATE) {
+  if (blobs.length > MAX_PHOTOS_PER_UPDATE) {
     throw new Error(`Add at most ${MAX_PHOTOS_PER_UPDATE} photos to one update.`)
   }
 
-  const { data, error } = await supabase
-    .from('site_updates')
-    .insert({
-      organization_id: input.organizationId,
-      project_id: input.projectId,
-      update_type: updateType,
-      body,
-      photo_paths: photoPaths,
-    })
-    .select(siteUpdateColumns)
-    .single()
-
-  if (error) {
-    // Best effort: tidy up photos uploaded for an update that failed to save.
-    if (photoPaths.length > 0) {
-      await supabase.storage.from(PHOTO_BUCKET).remove(photoPaths).catch(() => {})
-    }
-    throw error
+  // Files are stored as <organization_id>/<project_id>/<random name>.jpg
+  const photos = blobs.map((blob) => ({
+    path: `${input.organizationId}/${input.projectId}/${crypto.randomUUID()}.jpg`,
+    blob,
+  }))
+  const row = {
+    id: crypto.randomUUID(),
+    organization_id: input.organizationId,
+    project_id: input.projectId,
+    update_type: updateType,
+    body,
+    photo_paths: photos.map((photo) => photo.path),
+    created_at: new Date().toISOString(),
   }
 
-  return data as SiteUpdateRecord
+  const saved = await save({ kind: 'insert', table: 'site_updates', row, photos })
+  const record = (saved ?? { ...row, created_by: null, photo_paths: [] }) as SiteUpdateRecord
+  remember(`updates.${input.organizationId}`, record)
+  return record
 }
