@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 const APK_URL = '/downloads/SitePulse.apk'
 const PACKAGE_ID = 'online.godwillbush.sitepulse.twa'
 const KEY = 'sitepulse.apk-version'
+const SEEN = 'sitepulse.apk-seen' // highest app number this phone has opened
+const HANDLED = 'sitepulse.apk-handled' // version already updated to or postponed
 
 // The APK opens the site with ?v=<number>. Read it once, before the address changes.
 function installedApkVersion(): number | null {
@@ -13,13 +15,17 @@ function installedApkVersion(): number | null {
     sessionStorage.setItem(KEY, version ?? sessionStorage.getItem(KEY) ?? '0')
   }
   const saved = sessionStorage.getItem(KEY)
-  return saved === null ? null : Number(saved) || 0
+  if (saved === null) return null
+  // Android can reopen an old screen without the number, so keep the highest one seen.
+  const highest = Math.max(Number(saved) || 0, Number(localStorage.getItem(SEEN)) || 0)
+  localStorage.setItem(SEEN, String(highest))
+  return highest
 }
 
 const installed = installedApkVersion()
 
 export default function AppUpdateBanner() {
-  const [available, setAvailable] = useState(false)
+  const [latest, setLatest] = useState(0)
 
   useEffect(() => {
     if (installed === null) return // Ordinary browser: nothing to update.
@@ -27,7 +33,11 @@ export default function AppUpdateBanner() {
     function check() {
       fetch('/app-version.json', { cache: 'no-store' })
         .then((response) => response.json())
-        .then((data: { version?: number }) => setAvailable(Number(data.version) > installed!))
+        .then((data: { version?: number }) => {
+          const version = Number(data.version) || 0
+          const handled = Number(localStorage.getItem(HANDLED)) || 0
+          setLatest(version > installed! && version > handled ? version : 0)
+        })
         .catch(() => {}) // Offline: try again later.
     }
 
@@ -36,7 +46,12 @@ export default function AppUpdateBanner() {
     return () => window.removeEventListener('online', check)
   }, [])
 
-  if (!available) return null
+  if (!latest) return null
+
+  function hide() {
+    localStorage.setItem(HANDLED, String(latest))
+    setLatest(0)
+  }
 
   return (
     <div
@@ -49,15 +64,16 @@ export default function AppUpdateBanner() {
         boxShadow: '0 8px 24px rgba(0,0,0,.25)',
       }}
     >
-      <span style={{ flex: 1 }}>A new version of the SitePulse app is ready.</span>
+      <span style={{ flex: 1 }}>A new version of the SitePulse app is ready ({installed} → {latest}).</span>
       <a
         href={APK_URL}
         download
+        onClick={hide}
         style={{ background: '#95f50a', color: '#101a2a', fontWeight: 700, padding: '8px 14px', borderRadius: 10 }}
       >
         Update
       </a>
-      <button type="button" onClick={() => setAvailable(false)} aria-label="Later" style={{ color: '#fff', padding: 4 }}>
+      <button type="button" onClick={hide} aria-label="Later" style={{ color: '#fff', padding: 4 }}>
         ✕
       </button>
     </div>
