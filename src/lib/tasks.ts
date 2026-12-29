@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { flushOutbox, readList, remember, save, withPending } from './offline'
 
 export type TaskStatus = 'planned' | 'in_progress' | 'complete'
 
@@ -29,6 +30,8 @@ export async function loadTasks(organizationId: string): Promise<Task[]> {
     throw new Error('A workspace is required to load tasks.')
   }
 
+  await flushOutbox()
+
   const { data, error } = await supabase
     .from('tasks')
     .select(taskColumns)
@@ -39,7 +42,7 @@ export async function loadTasks(organizationId: string): Promise<Task[]> {
     throw error
   }
 
-  return (data ?? []) as Task[]
+  return withPending((data ?? []) as Task[], 'tasks', organizationId, (row) => row as unknown as Task)
 }
 
 export async function createTask(input: CreateTaskInput): Promise<Task> {
@@ -58,24 +61,40 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
     throw new Error('Enter a task title.')
   }
 
-  const { data, error } = await supabase
-    .from('tasks')
-    .insert({
-      organization_id: input.organizationId,
-      project_id: input.projectId,
-      title,
-      description,
-      status: 'planned',
-      scheduled_for: input.scheduledFor || null,
-    })
-    .select(taskColumns)
-    .single()
-
-  if (error) {
-    throw error
+  const row = {
+    id: crypto.randomUUID(),
+    organization_id: input.organizationId,
+    project_id: input.projectId,
+    title,
+    description,
+    status: 'planned' as const,
+    scheduled_for: input.scheduledFor || null,
+    created_at: new Date().toISOString(),
   }
 
-  return data as Task
+  const saved = await save({ kind: 'insert', table: 'tasks', row })
+  const task = (saved ?? row) as Task
+  remember(`tasks.${task.organization_id}`, task)
+  return task
+}
+
+// Finds the saved copy of a task in whichever workspace it belongs to.
+function cachedTask(taskId: string): Task | undefined {
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith('sitepulse.cache.tasks.')) continue
+    const found = readList<Task>(key.replace('sitepulse.cache.', '')).find((t) => t.id === taskId)
+    if (found) return found
+  }
+  return undefined
+}
+
+async function changeTask(taskId: string, patch: Partial<Task>): Promise<Task> {
+  const before = cachedTask(taskId)
+  const saved = await save({ kind: 'update', table: 'tasks', id: taskId, patch })
+  const task = (saved ?? (before && { ...before, ...patch })) as Task | undefined
+  if (!task) throw new Error('Saved on this phone. It will show after you reconnect.')
+  remember(`tasks.${task.organization_id}`, task)
+  return task
 }
 
 export async function updateTaskStatus(
@@ -86,18 +105,7 @@ export async function updateTaskStatus(
     throw new Error('A task is required to update its status.')
   }
 
-  const { data, error } = await supabase
-    .from('tasks')
-    .update({ status })
-    .eq('id', taskId)
-    .select(taskColumns)
-    .single()
-
-  if (error) {
-    throw error
-  }
-
-  return data as Task
+  return changeTask(taskId, { status })
 }
 
 export async function updateTaskDetails(input: {
@@ -121,20 +129,9 @@ export async function updateTaskDetails(input: {
     throw new Error('Enter task notes or a location.')
   }
 
-  const { data, error } = await supabase
-    .from('tasks')
-    .update({
-      title,
-      description,
-      scheduled_for: input.scheduledFor?.trim() || null,
-    })
-    .eq('id', input.taskId)
-    .select(taskColumns)
-    .single()
-
-  if (error) {
-    throw error
-  }
-
-  return data as Task
+  return changeTask(input.taskId, {
+    title,
+    description,
+    scheduled_for: input.scheduledFor?.trim() || null,
+  })
 }

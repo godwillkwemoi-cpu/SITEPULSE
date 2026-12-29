@@ -11,7 +11,7 @@ import FeedbackButton from './FeedbackButton'
 import AiImprove from './AiImprove'
 import AiAssistant from './AiAssistant'
 import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
-import { createProject, loadProjects, type Project } from './lib/projects'
+import { createProject, loadProjects, updateProjectProgress, type Project } from './lib/projects'
 import {
   createTask,
   loadTasks,
@@ -24,7 +24,6 @@ import {
   compressImage,
   createSiteUpdate,
   loadSiteUpdates,
-  uploadSitePhoto,
   MAX_PHOTOS_PER_UPDATE,
   type SiteUpdateRecord,
 } from './lib/site-updates'
@@ -51,6 +50,7 @@ import {
   releaseEquipmentAssignment,
 } from './lib/assignments'
 import { supabase } from './lib/supabase'
+import { flushOutbox, onPendingChange } from './lib/offline'
 import {
   Bell,
   Building2,
@@ -738,53 +738,42 @@ function App() {
   const [isOnline, setIsOnline] = useState(
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
-  const [pendingUpdates, setPendingUpdates] = useState<PendingUpdate[]>(readPendingUpdates)
+  const [pendingCount, setPendingCount] = useState(0)
+  const [syncTick, setSyncTick] = useState(0)
   const isSyncingRef = useRef(false)
 
-  async function syncPendingUpdates() {
-    if (isSyncingRef.current || !navigator.onLine) return
+  // Moves updates saved by the previous version of the app into the new queue.
+  async function moveOldPendingUpdates() {
     const queue = readPendingUpdates()
-    if (queue.length === 0) return
-
-    isSyncingRef.current = true
+    if (queue.length === 0 || !navigator.onLine) return
+    writePendingUpdates([])
     const remaining: PendingUpdate[] = []
     for (const item of queue) {
       try {
-        await createSiteUpdate({
-          organizationId: item.organizationId,
-          projectId: item.projectId,
-          updateType: item.updateType,
-          body: item.body,
-        })
+        await createSiteUpdate(item)
       } catch {
         remaining.push(item)
       }
     }
     writePendingUpdates(remaining)
-    setPendingUpdates(remaining)
-    isSyncingRef.current = false
+  }
 
-    const workspaceId = selectedWorkspace?.id
-    if (workspaceId && remaining.length < queue.length) {
-      try {
-        const records = await loadSiteUpdates(workspaceId)
-        writeCache(`updates.${workspaceId}`, records)
-        setUpdates(
-          records.map((record) =>
-            fromSupabaseUpdate(
-              record,
-              projects.find((project) => project.id === record.project_id)?.name ?? 'Project',
-            ),
-          ),
-        )
-      } catch {
-        // The next normal load will refresh the list.
-      }
+  async function syncPendingWork() {
+    if (isSyncingRef.current || !navigator.onLine) return
+    isSyncingRef.current = true
+    try {
+      await moveOldPendingUpdates()
+      // Reload the lists only if something was uploaded.
+      if ((await flushOutbox()) > 0) setSyncTick((tick) => tick + 1)
+    } finally {
+      isSyncingRef.current = false
     }
   }
 
-  const syncRef = useRef(syncPendingUpdates)
-  syncRef.current = syncPendingUpdates
+  const syncRef = useRef(syncPendingWork)
+  syncRef.current = syncPendingWork
+
+  useEffect(() => onPendingChange(setPendingCount), [currentUserId])
 
   useEffect(() => {
     function goOnline() {
@@ -797,7 +786,10 @@ function App() {
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
     void syncRef.current()
+    // Weak site networks do not always report "online", so also retry regularly.
+    const retry = window.setInterval(() => void syncRef.current(), 30000)
     return () => {
+      window.clearInterval(retry)
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
     }
@@ -1123,7 +1115,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [workspaceStatus, selectedWorkspace?.id])
+  }, [workspaceStatus, selectedWorkspace?.id, syncTick])
 
   useEffect(() => {
     const workspace = selectedWorkspace
@@ -1195,7 +1187,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [workspaceStatus, selectedWorkspace?.id, projects])
+  }, [workspaceStatus, selectedWorkspace?.id, projects, syncTick])
 
   useEffect(() => {
     const workspace = selectedWorkspace
@@ -1267,7 +1259,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [workspaceStatus, selectedWorkspace?.id, projects])
+  }, [workspaceStatus, selectedWorkspace?.id, projects, syncTick])
 
   useEffect(() => {
     const workspace = selectedWorkspace
@@ -1544,17 +1536,12 @@ function App() {
     setProjectProgressSaved(false)
     setIsSavingProjectProgress(true)
     try {
-      const { data, error } = await supabase
-        .from('projects')
-        .update({ progress: projectProgressDraft })
-        .eq('id', project.id)
-        .eq('organization_id', workspace.id)
-        .select('progress')
-        .single()
+      const savedProgress = await updateProjectProgress(
+        workspace.id,
+        project.id,
+        projectProgressDraft,
+      )
 
-      if (error) throw error
-
-      const savedProgress = Number(data.progress)
       setSelectedProject((current) =>
         current && current.id === project.id
           ? { ...current, progress: savedProgress }
@@ -1812,63 +1799,12 @@ function App() {
       return
     }
 
-    if (!navigator.onLine && updatePhotos.length > 0) {
-      setSiteUpdateError(
-        'Photos need a connection for now. Remove the photos to save this update offline, or reconnect first.',
-      )
-      return
-    }
-
-       if (!navigator.onLine && updatePhotos.length > 0) {
-      setSiteUpdateError(
-        'Photos need a connection for now. Remove the photos to save this update offline, or reconnect first.',
-      )
-      return
-    }
-
-    if (!navigator.onLine) {
-      const pending: PendingUpdate = {
-        localId: `pending-${Date.now()}`,
-        organizationId: workspace.id,
-        projectId: updateProject.id,
-        updateType,
-        body,
-        createdAt: new Date().toISOString(),
-      }
-      const nextQueue = [...readPendingUpdates(), pending]
-      writePendingUpdates(nextQueue)
-      setPendingUpdates(nextQueue)
-      setUpdates((currentUpdates) => [
-        {
-          id: pending.localId,
-          text: body,
-          type:
-            updateType === 'delay_or_issue'
-              ? 'Delay or issue'
-              : updateType === 'safety_note'
-                ? 'Safety note'
-                : 'Progress',
-          createdAt: pending.createdAt,
-          projectId: updateProject.id,
-          projectName: updateProject.name,
-          photoPaths: [],
-          createdBy: currentUserId,
-        },
-        ...currentUpdates,
-      ])
-      setUpdateText('')
-      setUpdateType('progress')
-      setIsUpdateOpen(false)
-      return
-    }
-
     setIsSavingUpdate(true)
 
     try {
-      const photoPaths: string[] = []
+      const photos: Blob[] = []
       for (const photo of updatePhotos) {
-        const compressed = await compressImage(photo)
-        photoPaths.push(await uploadSitePhoto(workspace.id, updateProject.id, compressed))
+        photos.push(await compressImage(photo))
       }
 
       const savedUpdate = await createSiteUpdate({
@@ -1876,7 +1812,7 @@ function App() {
         projectId: updateProject.id,
         updateType,
         body,
-        photoPaths,
+        photos,
       })
 
       setUpdates((currentUpdates) => [
@@ -2837,10 +2773,10 @@ function App() {
               <span className="sm:hidden">Offline</span>
               <span className="hidden sm:inline">Offline · showing saved data</span>
             </p>
-          ) : pendingUpdates.length > 0 ? (
+          ) : pendingCount > 0 ? (
             <p className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-semibold text-sky-900 sm:text-xs">
               <span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />
-              Syncing {pendingUpdates.length} {pendingUpdates.length === 1 ? 'update' : 'updates'}…
+              Syncing {pendingCount} {pendingCount === 1 ? 'item' : 'items'}…
             </p>
           ) : (
             <p className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800 sm:text-xs">

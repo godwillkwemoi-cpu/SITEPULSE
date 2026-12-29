@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { flushOutbox, readList, remember, save, withPending } from './offline'
 
 export type Project = {
   id: string
@@ -63,6 +64,8 @@ function toProject(row: ProjectRow): Project {
 }
 
 export async function loadProjects(organizationId: string): Promise<Project[]> {
+  await flushOutbox()
+
   const { data, error } = await supabase
     .from('projects')
     .select(projectColumns)
@@ -71,7 +74,12 @@ export async function loadProjects(organizationId: string): Promise<Project[]> {
 
   if (error) throw error
 
-  return ((data ?? []) as ProjectRow[]).map(toProject)
+  return withPending(
+    ((data ?? []) as ProjectRow[]).map(toProject),
+    'projects',
+    organizationId,
+    (row) => toProject(row as unknown as ProjectRow),
+  )
 }
 
 export async function createProject(
@@ -79,17 +87,29 @@ export async function createProject(
   name: string,
   location: string,
 ): Promise<Project> {
-  const { data, error } = await supabase
-    .from('projects')
-    .insert({
-      organization_id: organizationId,
-      name: name.trim(),
-      location: location.trim(),
-    })
-    .select(projectColumns)
-    .single()
+  // The phone chooses the ID, so tasks can be added to this project while offline.
+  const row = {
+    id: crypto.randomUUID(),
+    organization_id: organizationId,
+    name: name.trim(),
+    location: location.trim(),
+  }
 
-  if (error) throw error
+  const saved = await save({ kind: 'insert', table: 'projects', row })
+  const project = toProject(
+    (saved ?? { ...row, progress: 0, status: 'active', created_at: new Date().toISOString() }) as ProjectRow,
+  )
+  remember(`projects.${organizationId}`, project)
+  return project
+}
 
-  return toProject(data as ProjectRow)
+export async function updateProjectProgress(
+  organizationId: string,
+  projectId: string,
+  progress: number,
+): Promise<number> {
+  await save({ kind: 'update', table: 'projects', id: projectId, patch: { progress } })
+  const cached = readList<Project>(`projects.${organizationId}`).find((p) => p.id === projectId)
+  if (cached) remember(`projects.${organizationId}`, { ...cached, progress })
+  return progress
 }
