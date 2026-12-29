@@ -4,6 +4,7 @@ import * as Sentry from '@sentry/react'
 import './index.css'
 import App from './App.tsx'
 import UpdatePrompt from './UpdatePrompt'
+import AppUpdateBanner from './AppUpdateBanner'
 
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN as string | undefined
 
@@ -30,6 +31,7 @@ createRoot(document.getElementById('root')!).render(
     >
             <App />
       <UpdatePrompt />
+      <AppUpdateBanner />
     </Sentry.ErrorBoundary>
   </StrictMode>,
 )
