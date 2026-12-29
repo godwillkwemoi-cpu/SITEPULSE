@@ -50,7 +50,7 @@ import {
   releaseEquipmentAssignment,
 } from './lib/assignments'
 import { supabase } from './lib/supabase'
-import { flushOutbox, onPendingChange } from './lib/offline'
+import { flushOutbox, onPendingChange, pendingOperations } from './lib/offline'
 import {
   Bell,
   Building2,
@@ -740,6 +740,8 @@ function App() {
   )
   const [pendingCount, setPendingCount] = useState(0)
   const [syncTick, setSyncTick] = useState(0)
+  // The project this device shows on the dashboard, per workspace.
+  const [featuredChoice, setFeaturedChoice] = useState('')
   const isSyncingRef = useRef(false)
 
   // Moves updates saved by the previous version of the app into the new queue.
@@ -788,12 +790,42 @@ function App() {
     void syncRef.current()
     // Weak site networks do not always report "online", so also retry regularly.
     const retry = window.setInterval(() => void syncRef.current(), 30000)
+    // Also retry as soon as the app is brought back to the screen.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void syncRef.current()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       window.clearInterval(retry)
+      document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
     }
   }, [selectedWorkspace?.id])
+
+  const featuredKey = `sitepulse.featured.${selectedWorkspace?.id ?? ''}`
+  const featuredId = featuredChoice || localStorage.getItem(featuredKey)
+  const featuredProject = projects.find((project) => project.id === featuredId) ?? projects[0]
+
+  function chooseFeaturedProject(projectId: string) {
+    localStorage.setItem(featuredKey, projectId)
+    setFeaturedChoice(projectId)
+  }
+
+  // Tells the person what is waiting and why, since a phone has no console.
+  async function showPendingWork() {
+    const names = { projects: 'Project', tasks: 'Task', site_updates: 'Site update' }
+    const items = await pendingOperations()
+    window.alert(
+      items
+        .map((item) => `${names[item.table]} (${item.kind}): ${item.error ?? 'waiting to upload'}`)
+        .join('\n\n') || 'Nothing is waiting.',
+    )
+    void syncRef.current()
+  }
+
+  // A saved choice belongs to one workspace.
+  useEffect(() => setFeaturedChoice(''), [selectedWorkspace?.id])
 
   const currentRole = selectedWorkspace?.role
   const canManageWorkspace = currentRole === 'owner' || currentRole === 'admin'
@@ -2774,10 +2806,10 @@ function App() {
               <span className="hidden sm:inline">Offline · showing saved data</span>
             </p>
           ) : pendingCount > 0 ? (
-            <p className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-semibold text-sky-900 sm:text-xs">
+            <button type="button" onClick={() => void showPendingWork()} className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-semibold text-sky-900 sm:text-xs">
               <span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />
               Syncing {pendingCount} {pendingCount === 1 ? 'item' : 'items'}…
-            </p>
+            </button>
           ) : (
             <p className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800 sm:text-xs">
               <CheckCircle2 size={15} />
@@ -2856,6 +2888,20 @@ function App() {
                 <div className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-300 sm:mb-6">
                   <MapPin size={17} className="text-lime-300" />
                   Featured project
+                  {projects.length > 1 && (
+                    <select
+                      aria-label="Choose the featured project"
+                      value={featuredProject?.id ?? ''}
+                      onChange={(event) => chooseFeaturedProject(event.target.value)}
+                      className="ml-auto max-w-[45%] rounded-lg border border-white/20 bg-[#101a2a] px-2 py-1.5 text-xs font-semibold normal-case tracking-normal text-white"
+                    >
+                      {projects.map((project) => (
+                        <option key={project.id} value={project.id}>
+                          {project.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 {projectsStatus === 'loading' ? (
@@ -2876,10 +2922,10 @@ function App() {
                     <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-3">
                       <div className="min-w-0 flex-1">
                         <h2 className="max-w-xl break-words text-[1.4rem] leading-tight font-bold sm:text-3xl">
-                          {projects[0].name}
+                          {featuredProject.name}
                         </h2>
                         <p className="mt-2 text-sm text-slate-300">
-                          {projects[0].location || 'Project location not added'}
+                          {featuredProject.location || 'Project location not added'}
                         </p>
                       </div>
                       <div className="w-full shrink-0 sm:w-36">
@@ -2888,20 +2934,20 @@ function App() {
                             Project progress
                           </span>
                           <span className="font-bold text-lime-300">
-                            {projects[0].progress}%
+                            {featuredProject.progress}%
                           </span>
                         </div>
                         <div className="h-2.5 overflow-hidden rounded-full bg-white/15">
                           <div
                             className="h-full rounded-full bg-lime-400"
-                            style={{ width: `${projects[0].progress}%` }}
+                            style={{ width: `${featuredProject.progress}%` }}
                           />
                         </div>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => openProject(projects[0])}
+                      onClick={() => openProject(featuredProject)}
                       className="mt-6 inline-flex w-full items-center justify-between rounded-xl bg-[#62e600] px-5 py-3 font-bold text-slate-950 transition hover:bg-lime-300"
                     >
                       Open project <ChevronRight size={18} />
