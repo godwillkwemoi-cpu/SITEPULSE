@@ -1631,7 +1631,7 @@ function App() {
   function openTaskForm() {
     if (!canEditTasks) return
     setTaskError('')
-    setTaskProjectId(selectedProject?.id ?? projects[0]?.id ?? '')
+    setTaskProjectId((activePage === 'today' ? featuredProject?.id : selectedProject?.id ?? projects[0]?.id) ?? '')
     setTaskScheduledFor(localDateInputValue())
     setIsTaskOpen(true)
   }
@@ -1639,7 +1639,7 @@ function App() {
   function openUpdateForm() {
     if (!canWriteSiteUpdates) return
     setSiteUpdateError('')
-    setUpdateProjectId(selectedProject?.id ?? projects[0]?.id ?? '')
+    setUpdateProjectId((activePage === 'today' ? featuredProject?.id : selectedProject?.id ?? projects[0]?.id) ?? '')
     setUpdatePhotos([])
     setIsUpdateOpen(true)
   }
@@ -2508,7 +2508,10 @@ function App() {
   const unreadNotificationCount = notificationItems.filter(
     (notification) => !readNotificationIds.includes(notification.id),
   ).length
-  const filteredTasks = tasks.filter((task) => {
+  // The dashboard shows only the featured project's work.
+  const dashboardTasks = tasks.filter((task) => task.projectId === featuredProject?.id)
+  const dashboardUpdates = updates.filter((update) => update.projectId === featuredProject?.id)
+  const filteredTasks = dashboardTasks.filter((task) => {
     if (taskDateFilter === 'today') return task.scheduledFor === todayForTasks
     if (taskDateFilter === 'overdue') {
       return Boolean(
@@ -2534,16 +2537,16 @@ function App() {
     label: string
     count: number
   }> = [
-    { id: 'all', label: 'All', count: tasks.length },
+    { id: 'all', label: 'All', count: dashboardTasks.length },
     {
       id: 'today',
       label: 'Today',
-      count: tasks.filter((task) => task.scheduledFor === todayForTasks).length,
+      count: dashboardTasks.filter((task) => task.scheduledFor === todayForTasks).length,
     },
     {
       id: 'overdue',
       label: 'Overdue',
-      count: tasks.filter(
+      count: dashboardTasks.filter(
         (task) =>
           Boolean(task.scheduledFor && task.scheduledFor < todayForTasks) &&
           task.status !== 'Complete',
@@ -2552,7 +2555,7 @@ function App() {
     {
       id: 'upcoming',
       label: 'Upcoming',
-      count: tasks.filter(
+      count: dashboardTasks.filter(
         (task) =>
           Boolean(task.scheduledFor && task.scheduledFor > todayForTasks) &&
           task.status !== 'Complete',
@@ -2561,7 +2564,7 @@ function App() {
     {
       id: 'unscheduled',
       label: 'Unscheduled',
-      count: tasks.filter(
+      count: dashboardTasks.filter(
         (task) => !task.scheduledFor && task.status !== 'Complete',
       ).length,
     },
@@ -2985,10 +2988,10 @@ function App() {
                     <ClipboardList size={19} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[#465344]">Tasks across workspace</span>
+                    <span className="block text-sm font-semibold text-[#465344]">Tasks in this project</span>
                     <span className="mt-0.5 block text-xs text-[#899181]">planned, active, and completed</span>
                   </span>
-                  <span className="text-2xl font-bold tracking-tight text-[#172721]">{tasks.length}</span>
+                  <span className="text-2xl font-bold tracking-tight text-[#172721]">{dashboardTasks.length}</span>
                 </div>
 
                 <button
@@ -3040,7 +3043,7 @@ function App() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-[#f1f4ed] px-3 py-2 text-xs font-semibold text-[#667264]">
-                    {filteredTasks.length} of {tasks.length} tasks
+                    {filteredTasks.length} of {dashboardTasks.length} tasks
                   </span>
                   {canEditTasks && (
                     <button
@@ -3090,10 +3093,10 @@ function App() {
 
               {filteredTasks.length === 0 ? (
                 <p className="py-6 text-sm text-slate-500">
-                  {tasks.length === 0
+                  {dashboardTasks.length === 0
                     ? canEditTasks
-                      ? 'No tasks found for this workspace yet. Add a task to get started.'
-                      : 'No tasks have been added to this workspace yet.'
+                      ? 'No tasks in this project yet. Add a task to get started.'
+                      : 'No tasks have been added to this project yet.'
                     : canEditTasks
                       ? `No ${taskDateFilter === 'all' ? '' : `${taskDateFilter} `}tasks here. Try another filter or add a task.`
                       : `No ${taskDateFilter === 'all' ? '' : `${taskDateFilter} `}tasks match this filter.`}
@@ -3191,9 +3194,9 @@ function App() {
                   </p>
                 )}
 
-                {updates.length > 0 ? (
+                {dashboardUpdates.length > 0 ? (
                   <div className="mt-4 space-y-3">
-                    {updates.slice(0, 3).map((update) => (
+                    {dashboardUpdates.slice(0, 3).map((update) => (
                       <div key={update.id} className="rounded-xl border border-[#edf0e8] bg-[#f7f8f3] p-3.5">
                         <p className="text-xs font-semibold uppercase tracking-wide text-lime-800">
                           {update.projectName} · {update.type} ·{' '}
