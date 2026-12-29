@@ -447,7 +447,7 @@ type PdfPhoto = { dataUrl: string; width: number; height: number }
 type RGB = [number, number, number]
 
 const NAVY: RGB = [16, 26, 42]
-const LIME: RGB = [98, 230, 0]
+const LIME: RGB = [149, 245, 10]
 const LIME_DARK: RGB = [82, 114, 11]
 const RED: RGB = [185, 28, 28]
 const AMBER: RGB = [180, 83, 9]
@@ -455,6 +455,7 @@ const GREEN: RGB = [4, 120, 87]
 const SLATE: RGB = [71, 85, 105]
 const MUTED: RGB = [100, 116, 139]
 const LINE: RGB = [226, 232, 240]
+const SOFT: RGB = [247, 248, 246]
 const INK: RGB = [23, 32, 51]
 const WHITE: RGB = [255, 255, 255]
 
@@ -613,19 +614,16 @@ function buildReportPdf(args: {
     y += options.gap ?? 4
   }
 
-  let section = 0
   function heading(title: string) {
     y += 16
     ensureSpace(60)
-    section += 1
+    fillColor(LIME)
+    doc.rect(margin, y - 9, 3, 12, 'F')
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
+    doc.setFontSize(10)
     textColor(NAVY)
-    doc.text(section + '.  ' + title.toUpperCase(), margin, y)
-    drawColor(NAVY)
-    doc.setLineWidth(0.8)
-    doc.line(margin, y + 6, pageWidth - margin, y + 6)
-    y += 22
+    doc.text(title.toUpperCase(), margin + 10, y)
+    y += 20
   }
 
   function drawBadge(label: string, color: RGB, x: number, baseline: number): number {
@@ -647,25 +645,25 @@ function buildReportPdf(args: {
   ) {
     autoTable(doc, {
       startY: y,
-      head: [head],
+      head: [head.map((title) => title.toUpperCase())],
       body,
       margin: { left: margin, right: margin, bottom: 56 },
-      theme: 'grid',
+      theme: 'plain',
       styles: {
         fontSize: 9,
-        cellPadding: { top: 6, bottom: 6, left: 6, right: 6 },
+        cellPadding: { top: 7, bottom: 6, left: 6, right: 6 },
         textColor: INK,
         lineColor: LINE,
-        lineWidth: 0.6,
+        lineWidth: { bottom: 0.6 },
         overflow: 'linebreak',
       },
       headStyles: {
-        fillColor: [241, 245, 249],
-        textColor: options.headColor ?? NAVY,
+        textColor: options.headColor ?? MUTED,
+        lineColor: NAVY,
+        lineWidth: { bottom: 0.9 },
         fontStyle: 'bold',
-        fontSize: 8.5,
+        fontSize: 7.5,
       },
-      alternateRowStyles: { fillColor: [248, 250, 252] },
       columnStyles: Object.fromEntries(
         Object.entries(options.columnWidths ?? {}).map(([column, width]) => [
           column,
@@ -684,7 +682,7 @@ function buildReportPdf(args: {
       },
     })
     const last = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable
-    y = (last ? last.finalY : y) + 10
+    y = (last ? last.finalY : y) + 18
   }
 
   // ----- Header band -----
@@ -701,71 +699,59 @@ function buildReportPdf(args: {
   let brandX = margin
   if (logo) {
     try {
-      doc.addImage(logo, 'PNG', margin, 32, 34, 34)
-      brandX = margin + 44
+      doc.addImage(logo, 'PNG', margin, 36, 38, 38)
+      brandX = margin + 48
     } catch {
       brandX = margin
     }
   }
-  doc.setFontSize(14)
-  const company = doc.splitTextToSize(workspaceName, 280) as string[]
-  put(company[0] ?? '', brandX, 47, 14, NAVY, true)
-  put('Prepared with SitePulse', brandX, 61, 8, MUTED)
-  put('Ref: SP-' + todayValue().replace(/-/g, ''), pageWidth - margin, 47, 9, NAVY, true, 'right')
-  put(formatDate(new Date()), pageWidth - margin, 61, 8, MUTED, false, 'right')
-  fillColor(NAVY)
-  doc.rect(margin, 78, maxWidth, 2, 'F')
-  fillColor(LIME)
-  doc.rect(margin, 78, 90, 2, 'F')
-
-  put(data.periodLabel.startsWith('Today') ? 'DAILY SITE REPORT' : 'SITE PROGRESS REPORT', margin, 112, 20, NAVY, true)
-
-  autoTable(doc, {
-    startY: 124,
-    margin: { left: margin, right: margin },
-    theme: 'grid',
-    styles: { fontSize: 9, cellPadding: 7, textColor: INK, lineColor: LINE, lineWidth: 0.6 },
-    columnStyles: {
-      0: { cellWidth: 80, fontStyle: 'bold', fillColor: [248, 250, 252] },
-      2: { cellWidth: 80, fontStyle: 'bold', fillColor: [248, 250, 252] },
-    },
-    body: [
-      ['Project', data.projectLabel, 'Period', data.periodLabel],
-      ['Company', workspaceName, 'Prepared by', preparedBy || 'Not specified'],
-    ],
-  })
-  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 20
-
-  const flags: string[] = []
-  if (data.overdue.length > 0) flags.push(data.overdue.length + ' overdue task(s)')
-  if (safety > 0) flags.push(safety + ' safety note(s)')
-  if (delays > 0) flags.push(delays + ' delay(s) or issue(s)')
-  const tone: RGB = flags.length === 0 ? GREEN : safety > 0 || data.overdue.length > 0 ? RED : AMBER
-  fillColor(tone)
-  doc.rect(margin, y - 9, 4, 13, 'F')
-  put(flags.length ? 'Attention needed: ' + flags.join(', ') : 'No overdue tasks, delays or safety notes recorded', margin + 12, y, 10, tone, true)
-  y += 18
-
-  const figures: Array<[string, string]> = [
-    [data.averageProgress + '%', 'PROGRESS'],
-    [data.completed + '/' + data.tasks.length, 'TASKS DONE'],
-    [String(data.overdue.length), 'OVERDUE'],
-    [String(data.updates.length), 'UPDATES'],
-    [String(delays), 'DELAYS'],
-    [String(safety), 'SAFETY'],
-  ]
-  const column = maxWidth / figures.length
+  doc.setFontSize(13)
+  const company = doc.splitTextToSize(workspaceName, 300) as string[]
+  put(company[0] ?? '', brandX, 52, 13, NAVY, true)
+  put('Construction site reporting', brandX, 67, 8.5, MUTED)
+  put('SP-' + today.replace(/-/g, ''), pageWidth - margin, 52, 10, NAVY, true, 'right')
+  put(formatDate(new Date()), pageWidth - margin, 67, 8.5, MUTED, false, 'right')
   drawColor(LINE)
   doc.setLineWidth(0.8)
-  doc.line(margin, y, pageWidth - margin, y)
-  doc.line(margin, y + 52, pageWidth - margin, y + 52)
-  figures.forEach(([value, label], index) => {
-    const centre = margin + column * index + column / 2
-    put(value, centre, y + 26, 18, NAVY, true, 'center')
-    put(label, centre, y + 41, 7, MUTED, false, 'center')
-  })
-  y += 70
+  doc.line(margin, 88, pageWidth - margin, 88)
 
+  put(data.periodLabel.startsWith('Today') ? 'Daily Site Report' : 'Site Progress Report', margin, 122, 23, NAVY, true)
+  doc.setFontSize(11)
+  const subtitle = doc.splitTextToSize(data.projectLabel, maxWidth) as string[]
+  put(subtitle[0] ?? '', margin, 141, 11, MUTED)
+
+  const details: Array<[string, string]> = [
+    ['PERIOD', data.periodLabel],
+    ['PREPARED BY', preparedBy || 'Not specified'],
+  ]
+  fillColor(SOFT)
+  doc.roundedRect(margin, 156, maxWidth, 46, 6, 6, 'F')
+  details.forEach(([label, value], index) => {
+    const x = margin + 14 + (index * maxWidth) / 2
+    put(label, x, 174, 7, MUTED, true)
+    doc.setFontSize(10)
+    const lines = doc.splitTextToSize(value, maxWidth / 2 - 24) as string[]
+    put(lines[0] ?? '', x, 191, 10, NAVY, true)
+  })
+
+  const figures: Array<[string, string, RGB]> = [
+    [data.averageProgress + '%', 'Progress', NAVY],
+    [data.completed + ' / ' + data.tasks.length, 'Tasks done', NAVY],
+    [String(data.overdue.length), 'Overdue', data.overdue.length ? RED : NAVY],
+    [String(delays), 'Delays or issues', delays ? AMBER : NAVY],
+    [String(safety), 'Safety notes', safety ? RED : NAVY],
+  ]
+  const gap = 7
+  const card = (maxWidth - gap * (figures.length - 1)) / figures.length
+  drawColor(LINE)
+  doc.setLineWidth(0.8)
+  figures.forEach(([value, label, color], index) => {
+    const x = margin + index * (card + gap)
+    doc.roundedRect(x, 212, card, 56, 6, 6, 'S')
+    put(value, x + 10, 239, 18, color, true)
+    put(label, x + 10, 256, 8, MUTED)
+  })
+  y = 284
 
     if (data.aiSummary) {
     heading('Report summary')
@@ -807,22 +793,26 @@ function buildReportPdf(args: {
     (update) => update.type === 'Safety note' || update.type === 'Delay or issue',
   )
   if (highlights.length > 0) {
-    heading('Key highlights')
+    heading('Needs attention')
     highlights.slice(0, 6).forEach((update) => {
-      ensureSpace(44)
       const color = updateColor[update.type] ?? SLATE
-      const badgeWidth = drawBadge(update.type, color, margin, y)
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8)
-      textColor(MUTED)
-      doc.text(
-        `${formatDate(update.createdAt)} - ${data.projectNameById[update.projectId] ?? 'Project'}`,
-        margin + badgeWidth + 8,
-        y,
-      )
-      y += 14
       const trimmed = update.text.length > 200 ? `${update.text.slice(0, 197)}...` : update.text
-      write(trimmed, { size: 10, gap: 8 })
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(9)
+      const lines = doc.splitTextToSize(trimmed, maxWidth - 28) as string[]
+      const height = 30 + lines.length * 12
+      ensureSpace(height + 8)
+      const top = y - 9
+      fillColor(SOFT)
+      doc.rect(margin, top, maxWidth, height, 'F')
+      fillColor(color)
+      doc.rect(margin, top, 3, height, 'F')
+      put(
+        `${update.type.toUpperCase()}   ${formatDate(update.createdAt)} - ${data.projectNameById[update.projectId] ?? 'Project'}`,
+        margin + 14, top + 15, 7.5, color, true,
+      )
+      lines.forEach((line, index) => put(line, margin + 14, top + 30 + index * 12, 9, INK))
+      y += height + 7
     })
     if (highlights.length > 6) {
       write(`${highlights.length - 6} more in the site updates below.`, {
@@ -1049,11 +1039,10 @@ function buildReportPdf(args: {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
     textColor(MUTED)
-    const footerLeft = doc.splitTextToSize(
-      `SITEPULSE  |  ${workspaceName}  |  ${data.projectLabel}`,
-      maxWidth - 80,
-    ) as string[]
-    doc.text(footerLeft[0] ?? '', margin, pageHeight - 26)
+    put('SitePulse by Bush Ventures', margin, pageHeight - 26, 8, NAVY, true)
+    const brandWidth = doc.getTextWidth('SitePulse by Bush Ventures')
+    put('  |  sitepulse.godwillbush.online', margin + brandWidth, pageHeight - 26, 8, MUTED)
+    doc.link(margin, pageHeight - 36, 280, 14, { url: 'https://sitepulse.godwillbush.online/' })
     doc.text(`Page ${page} of ${pageCount}`, pageWidth - margin, pageHeight - 26, {
       align: 'right',
     })
