@@ -62,7 +62,7 @@ function Brand({ light = false }: { light?: boolean }) {
     <span className="inline-flex items-center gap-2.5">
       <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200/80">
         <img
-          src="/sitepulse-logo-mark.svg"
+          src="/sitepulse-logo-mark.svg?v=2"
           alt=""
           className="h-full w-full object-contain"
           draggable={false}

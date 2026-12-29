@@ -265,7 +265,7 @@ function AuthScreen({
             <div className="flex items-center gap-3">
               <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-lg shadow-black/20">
                 <img
-                  src="/sitepulse-logo-mark.svg"
+                  src="/sitepulse-logo-mark.svg?v=2"
                   alt=""
                   className="h-full w-full object-contain"
                   draggable={false}
@@ -379,7 +379,7 @@ function AuthScreen({
             <div className="mb-8 flex items-center gap-3 lg:hidden">
               <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200">
                 <img
-                  src="/sitepulse-logo-mark.svg"
+                  src="/sitepulse-logo-mark.svg?v=2"
                   alt=""
                   className="h-full w-full object-contain"
                   draggable={false}

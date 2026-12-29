@@ -2617,7 +2617,7 @@ function App() {
           onClick={() => goToPage('today')}
           className="mb-9 inline-flex items-center gap-2.5 text-left text-[21px] font-black tracking-tight"
         >
-          <img src="/sitepulse-logo-mark.svg" alt="" className="h-9 w-9 rounded-xl bg-white p-1" />
+          <img src="/sitepulse-logo-mark.svg?v=2" alt="" className="h-9 w-9 rounded-xl bg-white p-1" />
           <span>SITE<span className="text-lime-400">PULSE</span></span>
         </button>
         <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-2">
@@ -2675,7 +2675,7 @@ function App() {
             className="inline-flex items-center gap-2 text-xl font-black tracking-tight lg:hidden"
           >
             <img
-              src="/sitepulse-logo-mark.svg"
+              src="/sitepulse-logo-mark.svg?v=2"
               alt=""
               className="h-9 w-9 rounded-xl bg-white p-1"
             />
