@@ -3,10 +3,7 @@ import { jsPDF } from 'jspdf'
 import autoTable, { type CellHookData } from 'jspdf-autotable'
 import {
   AlertTriangle,
-  CheckCircle2,
   ChevronRight,
-  ClipboardList,
-  Clock3,
   FileText,
   FolderKanban,
   Printer,
@@ -1141,10 +1138,23 @@ function Reports({
     const [approval, setApproval] = useState({ key: '', text: '' })
   const summaryKey = reportSignature + data.updates.map((u) => u.id + u.text).join()
   data.aiSummary = approval.key === summaryKey ? approval.text : ''
-  const completionPercent =
-    data.tasks.length === 0 ? 0 : Math.round((data.completed / data.tasks.length) * 100)
-
-  const cardBase = 'min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5'
+  const photoCount = data.updates.reduce((total, u) => total + (u.photoPaths?.length ?? 0), 0)
+  const delayCount = data.updateCounts['Delay or issue'] ?? 0
+  const shortRange: Record<RangeKey, string> = {
+    today: 'Today', week: '7 days', month: '30 days', all: 'All', custom: 'Custom',
+  }
+  const figures = [
+    { label: 'Progress', value: `${data.averageProgress}%`, tone: '' },
+    { label: 'Tasks done', value: `${data.completed}/${data.tasks.length}`, tone: '' },
+    { label: 'Overdue', value: data.overdue.length, tone: data.overdue.length ? 'text-red-700' : '' },
+    { label: 'Delays', value: delayCount, tone: delayCount ? 'text-amber-700' : '' },
+  ]
+  const contents = [
+    ['Tasks', data.tasks.length],
+    ['Site updates', data.updates.length],
+    ['Photos', photoCount],
+    ['Crew and equipment', crewMembers.length + equipment.length],
+  ] as const
 
   async function handleShare() {
     setShareMessage('')
@@ -1191,103 +1201,38 @@ function Reports({
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-10">
-      <section className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="min-w-0">
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-slate-500">
-            Project overview
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-4xl">Reports</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600 sm:text-base">
-            {data.projectLabel} · {data.periodLabel}
-          </p>
-        </div>
+    <main className="mx-auto max-w-7xl px-4 pb-24 pt-4 sm:px-5 lg:px-8 lg:py-10">
+      <h1 className="mb-3 text-2xl font-bold tracking-tight sm:text-4xl">Reports</h1>
 
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          <button
-            type="button"
-            onClick={() => void handleShare()}
-            disabled={isPreparing}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-lime-300 disabled:opacity-60 sm:w-auto"
-          >
-            <Share2 size={18} />
-            {isPreparing ? 'Preparing PDF…' : 'Share as PDF'}
-          </button>
-          <button
-            type="button"
-            onClick={() => printReport(data, workspaceName, preparedBy)}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#101a2a] px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 sm:w-auto"
-          >
-            <Printer size={18} />
-            Print / Save as PDF
-          </button>
-        </div>
-      </section>
+      <section className="mb-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <select
+          aria-label="Project"
+          value={projectId}
+          onChange={(event) => setProjectId(event.target.value)}
+          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+        >
+          <option value="all">All projects</option>
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </select>
 
-      {readyFile && readyFile.signature === reportSignature && (
-        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-lime-200 bg-lime-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-medium text-lime-900">Your PDF is ready to send.</p>
-          <button
-            type="button"
-            onClick={() => void sendReadyFile()}
-            className="min-h-11 rounded-xl bg-lime-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-lime-300"
-          >
-            Send PDF
-          </button>
-        </div>
-      )}
-
-            <AiSummary
-        key={summaryKey}
-        data={data}
-        approved={Boolean(data.aiSummary)}
-        onApprove={(text) => { setApproval({ key: summaryKey, text }); setReadyFile(null) }}
-      />
-      {shareMessage && (
-        <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-          {shareMessage}
-        </p>
-      )}
-
-      <section className="mb-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-          <label className="block text-sm font-semibold text-slate-700 lg:w-72">
-            Project
-            <select
-              value={projectId}
-              onChange={(event) => setProjectId(event.target.value)}
-              className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100 sm:min-h-0"
+        <div role="group" aria-label="Report period" className="mt-2 grid grid-cols-5 rounded-xl bg-slate-100 p-1">
+          {rangeOptions.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={range === option.id}
+              onClick={() => setRange(option.id)}
+              className={`min-h-11 rounded-lg text-[13px] font-semibold ${
+                range === option.id ? 'bg-[#101a2a] text-white' : 'text-slate-600'
+              }`}
             >
-              <option value="all">All projects</option>
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div
-            role="group"
-            aria-label="Report period"
-            className="flex flex-1 flex-wrap gap-2"
-          >
-            {rangeOptions.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={range === option.id}
-                onClick={() => setRange(option.id)}
-                className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold transition sm:min-h-0 ${
-                  range === option.id
-                    ? 'bg-[#314b3d] text-white shadow-sm'
-                    : 'border border-[#e1e8dd] bg-[#f7f8f3] text-[#63705f] hover:bg-[#edf1e9]'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+              {shortRange[option.id]}
+            </button>
+          ))}
         </div>
 
         {range === 'custom' && (
@@ -1314,72 +1259,75 @@ function Reports({
             </label>
           </div>
         )}
-        {range !== 'all' && (
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            Tasks are matched by their planned date, and site updates by the day they were
-            logged. Overdue tasks always show what is late as of today.
+        <p className="mt-2 text-xs text-slate-500">{data.periodLabel}</p>
+      </section>
+
+      <section className="mb-3 grid grid-cols-4 gap-2">
+        {figures.map((figure) => (
+          <div key={figure.label} className="min-w-0 rounded-2xl border border-slate-200 bg-white px-1 py-3 text-center">
+            <p className={`text-xl font-extrabold ${figure.tone}`}>{figure.value}</p>
+            <p className="text-[11px] text-slate-500">{figure.label}</p>
+          </div>
+        ))}
+      </section>
+
+      <AiSummary
+        key={summaryKey}
+        data={data}
+        approved={Boolean(data.aiSummary)}
+        onApprove={(text) => { setApproval({ key: summaryKey, text }); setReadyFile(null) }}
+      />
+
+      <section className="mb-3 rounded-2xl border border-slate-200 bg-white px-4 pb-1 pt-3 shadow-sm">
+        <h2 className="pb-2 text-xs font-bold text-slate-500">In this report</h2>
+        <dl>
+          {contents.map(([label, count]) => (
+            <div key={label} className="flex justify-between border-t border-slate-100 py-2.5 text-sm">
+              <dt>{label}</dt>
+              <dd className="font-bold">{count}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {/* Stays above the phone's bottom menu; sits normally on a computer. */}
+      <div className="fixed inset-x-0 bottom-[4.25rem] z-20 border-t border-slate-200 bg-white px-4 py-2.5 lg:static lg:mb-4 lg:max-w-md lg:border-0 lg:bg-transparent lg:p-0">
+        {shareMessage && (
+          <p role="status" className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-900">
+            {shareMessage}
           </p>
         )}
-      </section>
-
-      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-        <div className={cardBase}>
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 sm:mb-4">
-            <FolderKanban size={20} />
-          </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Projects</p>
-          <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.projects.length}</p>
-          <p className="mt-1 text-xs font-semibold text-emerald-700">
-            {data.completedProjects} complete
-          </p>
-        </div>
-
-        <div className={cardBase}>
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-800 sm:mb-4">
-            <ClipboardList size={20} />
-          </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Tasks planned</p>
-          <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.planned}</p>
-        </div>
-
-        <div className={cardBase}>
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-lime-100 text-lime-800 sm:mb-4">
-            <Clock3 size={20} />
-          </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Tasks in progress</p>
-          <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.inProgress}</p>
-        </div>
-
-        <div className={cardBase}>
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 sm:mb-4">
-            <CheckCircle2 size={20} />
-          </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Tasks completed</p>
-          <p className="mt-1 text-2xl font-bold sm:text-3xl">{data.completed}</p>
-        </div>
-
-        <div
-          className={`${cardBase} col-span-2 lg:col-span-1 ${
-            data.overdue.length > 0 ? 'border-red-200 bg-red-50/60' : ''
-          }`}
-        >
-          <div
-            className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl sm:mb-4 ${
-              data.overdue.length > 0 ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
-            }`}
+        <div className="flex gap-2">
+          {readyFile && readyFile.signature === reportSignature ? (
+            <button
+              type="button"
+              onClick={() => void sendReadyFile()}
+              className="min-h-12 flex-1 rounded-xl bg-lime-400 text-sm font-extrabold text-slate-950"
+            >
+              PDF ready · Send it
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              disabled={isPreparing}
+              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-lime-400 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+            >
+              <Share2 size={18} />
+              {isPreparing ? 'Preparing PDF…' : 'Share PDF report'}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Print or save as PDF"
+            title="Print or save as PDF"
+            onClick={() => printReport(data, workspaceName, preparedBy)}
+            className="inline-flex min-h-12 w-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-900"
           >
-            <AlertTriangle size={20} />
-          </div>
-          <p className="text-xs leading-5 text-slate-500 sm:text-sm">Tasks overdue</p>
-          <p
-            className={`mt-1 text-2xl font-bold sm:text-3xl ${
-              data.overdue.length > 0 ? 'text-red-700' : ''
-            }`}
-          >
-            {data.overdue.length}
-          </p>
+            <Printer size={20} />
+          </button>
         </div>
-      </section>
+      </div>
 
       {data.overdue.length > 0 && (
         <section className="mt-4 rounded-3xl border border-red-200 bg-white p-4 shadow-sm sm:p-6 lg:mt-5">
@@ -1418,33 +1366,6 @@ function Reports({
 
       <section className="mt-4 grid gap-4 lg:mt-5 lg:grid-cols-[1fr_1.2fr] lg:gap-5">
         <div className="space-y-4 lg:space-y-5">
-          <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-lime-100 text-lime-800">
-                <CheckCircle2 size={20} />
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-bold">Task completion</h2>
-                <p className="text-sm leading-5 text-slate-500">
-                  {data.completed} of {data.tasks.length} tasks complete
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6 h-3 overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full bg-lime-400 transition-all"
-                style={{ width: `${completionPercent}%` }}
-              />
-            </div>
-
-            <p className="mt-3 text-sm font-semibold text-slate-700">
-              {data.tasks.length === 0
-                ? 'No tasks in this view'
-                : `${completionPercent}% complete`}
-            </p>
-          </div>
-
           <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <div className="mb-4 flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">

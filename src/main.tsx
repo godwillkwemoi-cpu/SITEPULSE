@@ -5,6 +5,7 @@ import './index.css'
 import App from './App.tsx'
 import UpdatePrompt from './UpdatePrompt'
 import AppUpdateBanner from './AppUpdateBanner'
+import LaunchScreen from './LaunchScreen'
 
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN as string | undefined
 
@@ -32,6 +33,7 @@ createRoot(document.getElementById('root')!).render(
             <App />
       <UpdatePrompt />
       <AppUpdateBanner />
+      <LaunchScreen />
     </Sentry.ErrorBoundary>
   </StrictMode>,
 )

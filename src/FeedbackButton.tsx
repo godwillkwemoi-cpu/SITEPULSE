@@ -9,6 +9,7 @@ type FeedbackButtonProps = {
   role: string
   workspaceName: string
   isOnline: boolean
+  compact?: boolean
 }
 
 const typeOptions: Array<{ id: FeedbackType; label: string }> = [
@@ -26,7 +27,7 @@ async function errorText(error: unknown, fallback: string): Promise<string> {
   return fallback
 }
 
-function FeedbackButton({ page, role, workspaceName, isOnline }: FeedbackButtonProps) {
+function FeedbackButton({ page, role, workspaceName, isOnline, compact }: FeedbackButtonProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [type, setType] = useState<FeedbackType>('bug')
   const [message, setMessage] = useState('')
@@ -83,10 +84,14 @@ function FeedbackButton({ page, role, workspaceName, isOnline }: FeedbackButtonP
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-24 right-4 z-30 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#101a2a] px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-slate-800 lg:bottom-6 lg:right-6"
+        aria-label="Feedback"
+        // Compact: an icon in the top bar on phones, so it covers nothing.
+        className={`fixed z-30 inline-flex items-center gap-2 rounded-full bg-[#101a2a] text-sm font-semibold text-white hover:bg-slate-800 lg:bottom-6 lg:right-6 lg:top-auto lg:h-auto lg:w-auto lg:min-h-11 lg:px-4 lg:py-2.5 lg:shadow-lg ${
+          compact ? 'right-28 top-3 h-10 w-10 justify-center' : 'bottom-24 right-4 min-h-11 px-4 py-2.5 shadow-lg'
+        }`}
       >
         <MessageSquare size={17} />
-        Feedback
+        <span className={compact ? 'hidden lg:inline' : ''}>Feedback</span>
       </button>
 
       {isOpen && (
