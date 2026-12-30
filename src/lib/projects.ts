@@ -10,6 +10,7 @@ export type Project = {
   statusColor: string
   tasks: number
   crew: number
+  createdAt?: string
 }
 
 type ProjectRow = {
@@ -60,6 +61,7 @@ function toProject(row: ProjectRow): Project {
     // These counters will come from Supabase when tasks and crew are connected.
     tasks: 0,
     crew: 0,
+    createdAt: row.created_at,
   }
 }
 

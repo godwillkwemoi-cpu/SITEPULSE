@@ -13,12 +13,18 @@ const examples = [
   'What needs attention?',
 ]
 
-export default function AiAssistant({ organizationId, projects, compact }: {
-  compact?: boolean
+export default function AiAssistant({ organizationId, projects, openSignal = 0 }: {
+  openSignal?: number
   organizationId: string
   projects: { id: string; name: string }[]
 }) {
   const [open, setOpen] = useState(false)
+  // The phone menu opens this by raising openSignal.
+  const [seenSignal, setSeenSignal] = useState(openSignal)
+  if (openSignal !== seenSignal) {
+    setSeenSignal(openSignal)
+    setOpen(true)
+  }
   const [chosen, setChosen] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [question, setQuestion] = useState('')
@@ -59,11 +65,10 @@ export default function AiAssistant({ organizationId, projects, compact }: {
     return (
                   <button type="button" onClick={() => setOpen(true)}
         aria-label="Ask Pulse"
-        className={`fixed z-30 flex items-center gap-2 rounded-full bg-lime-400 text-sm font-bold text-slate-950 hover:bg-lime-300 lg:bottom-24 lg:right-6 lg:top-auto lg:h-auto lg:w-auto lg:px-5 lg:py-3 lg:shadow-xl ${
-          compact ? 'right-40 top-3 h-10 w-10 justify-center' : 'bottom-36 right-4 px-5 py-3 shadow-xl'
-        }`}>
+        // On phones it opens from the dashboard card and the More menu.
+        className="fixed bottom-24 right-6 z-30 hidden items-center gap-2 rounded-full bg-lime-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-xl hover:bg-lime-300 lg:flex">
         <Bot size={20} />
-        <span className={compact ? 'hidden lg:inline' : ''}>Ask Pulse</span>
+        <span>Ask Pulse</span>
       </button>
     )
   }

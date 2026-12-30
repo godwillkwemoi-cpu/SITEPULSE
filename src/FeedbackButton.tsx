@@ -9,7 +9,7 @@ type FeedbackButtonProps = {
   role: string
   workspaceName: string
   isOnline: boolean
-  compact?: boolean
+  openSignal?: number
 }
 
 const typeOptions: Array<{ id: FeedbackType; label: string }> = [
@@ -27,8 +27,14 @@ async function errorText(error: unknown, fallback: string): Promise<string> {
   return fallback
 }
 
-function FeedbackButton({ page, role, workspaceName, isOnline, compact }: FeedbackButtonProps) {
+function FeedbackButton({ page, role, workspaceName, isOnline, openSignal = 0 }: FeedbackButtonProps) {
   const [isOpen, setIsOpen] = useState(false)
+  // The phone menu opens this by raising openSignal.
+  const [seenSignal, setSeenSignal] = useState(openSignal)
+  if (openSignal !== seenSignal) {
+    setSeenSignal(openSignal)
+    setIsOpen(true)
+  }
   const [type, setType] = useState<FeedbackType>('bug')
   const [message, setMessage] = useState('')
   const [isSending, setIsSending] = useState(false)
@@ -85,13 +91,11 @@ function FeedbackButton({ page, role, workspaceName, isOnline, compact }: Feedba
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label="Feedback"
-        // Compact: an icon in the top bar on phones, so it covers nothing.
-        className={`fixed z-30 inline-flex items-center gap-2 rounded-full bg-[#101a2a] text-sm font-semibold text-white hover:bg-slate-800 lg:bottom-6 lg:right-6 lg:top-auto lg:h-auto lg:w-auto lg:min-h-11 lg:px-4 lg:py-2.5 lg:shadow-lg ${
-          compact ? 'right-28 top-3 h-10 w-10 justify-center' : 'bottom-24 right-4 min-h-11 px-4 py-2.5 shadow-lg'
-        }`}
+        // On phones it opens from the More menu.
+        className="fixed bottom-6 right-6 z-30 hidden min-h-11 items-center gap-2 rounded-full bg-[#101a2a] px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-slate-800 lg:inline-flex"
       >
         <MessageSquare size={17} />
-        <span className={compact ? 'hidden lg:inline' : ''}>Feedback</span>
+        <span>Feedback</span>
       </button>
 
       {isOpen && (

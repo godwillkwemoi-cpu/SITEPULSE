@@ -8,6 +8,9 @@ import LoadingSkeleton from './LoadingSkeleton'
 import PhotoGrid from './PhotoGrid'
 import PhotoPicker from './PhotoPicker'
 import WorkspaceChooser from './WorkspaceChooser'
+import DashboardHome, { type ActivityItem } from './DashboardHome'
+import BottomNav, { type SheetAction } from './BottomNav'
+import emblem from './assets/launch-emblem.png'
 import FeedbackButton from './FeedbackButton'
 import AiImprove from './AiImprove'
 import AiAssistant from './AiAssistant'
@@ -81,6 +84,7 @@ type TaskStatus = 'Planned' | 'In progress' | 'Complete'
 type TaskIconName = 'shovel' | 'layers' | 'check' | 'clipboard'
 type Page =
   | 'today'
+  | 'tasks'
   | 'projects'
   | 'reports'
   | 'daily-log'
@@ -123,6 +127,7 @@ type Task = {
   icon: TaskIconName
   projectId: string
   projectName: string
+  createdAt?: string
 }
 
 type SiteUpdate = {
@@ -159,6 +164,7 @@ function fromSupabaseTask(task: SupabaseTask, projectName: string): Task {
     detail: task.description,
     status,
     scheduledFor: task.scheduled_for,
+    createdAt: task.created_at,
     icon: 'clipboard',
     projectId: task.project_id,
     projectName,
@@ -688,6 +694,8 @@ function App() {
   const [teamMembersReloadKey, setTeamMembersReloadKey] = useState(0)
   const [memberActionUserId, setMemberActionUserId] = useState<string | null>(null)
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
+  const [aiSignal, setAiSignal] = useState(0)
+  const [feedbackSignal, setFeedbackSignal] = useState(0)
   const notificationsRef = useRef<HTMLDivElement | null>(null)
     const [readNotificationIds, setReadNotificationIds] = useState<string[]>([])
   const [isOnline, setIsOnline] = useState(
@@ -1493,7 +1501,8 @@ function App() {
     if (notification.taskFilter) {
       setTaskDateFilter(notification.taskFilter)
     }
-    goToPage(notification.targetPage)
+    const onPhone = window.matchMedia('(max-width: 1023px)').matches
+    goToPage(notification.taskFilter && onPhone ? 'tasks' : notification.targetPage)
   }
 
   function openProject(project: Project) {
@@ -1586,7 +1595,7 @@ function App() {
   function openTaskForm() {
     if (!canEditTasks) return
     setTaskError('')
-    setTaskProjectId((activePage === 'today' ? featuredProject?.id : selectedProject?.id ?? projects[0]?.id) ?? '')
+    setTaskProjectId((activePage === 'today' || activePage === 'tasks' ? featuredProject?.id : selectedProject?.id ?? projects[0]?.id) ?? '')
     setTaskScheduledFor(localDateInputValue())
     setIsTaskOpen(true)
   }
@@ -1594,7 +1603,7 @@ function App() {
   function openUpdateForm() {
     if (!canWriteSiteUpdates) return
     setSiteUpdateError('')
-    setUpdateProjectId((activePage === 'today' ? featuredProject?.id : selectedProject?.id ?? projects[0]?.id) ?? '')
+    setUpdateProjectId((activePage === 'today' || activePage === 'tasks' ? featuredProject?.id : selectedProject?.id ?? projects[0]?.id) ?? '')
     setUpdatePhotos([])
     setIsUpdateOpen(true)
   }
@@ -2466,6 +2475,54 @@ function App() {
   // The dashboard shows only the featured project's work.
   const dashboardTasks = tasks.filter((task) => task.projectId === featuredProject?.id)
   const dashboardUpdates = updates.filter((update) => update.projectId === featuredProject?.id)
+  const tasksTodayCount = dashboardTasks.filter(
+    (task) => task.scheduledFor === todayForTasks && task.status !== 'Complete',
+  ).length
+  const recentActivity: ActivityItem[] = [
+    ...dashboardUpdates.map((update): ActivityItem => ({
+      id: update.id,
+      kind: 'update',
+      title: update.type === 'Progress' ? 'Site Update' : update.type,
+      detail: update.text,
+      at: update.createdAt,
+    })),
+    ...dashboardTasks.flatMap((task): ActivityItem[] =>
+      task.createdAt
+        ? [{ id: task.id, kind: 'task', title: 'Task Added', detail: task.title, at: task.createdAt }]
+        : [],
+    ),
+  ]
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+    .slice(0, 2)
+  const initials =
+    (profileName.trim() || accountEmail.split('@')[0])
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((word) => word.charAt(0).toUpperCase())
+      .join('') || 'SP'
+
+  const addActions: SheetAction[] = []
+  if (canEditTasks && projects.length > 0) addActions.push({ label: 'New task', Icon: 'task', onSelect: openTaskForm })
+  if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Site update', Icon: 'update', onSelect: openUpdateForm })
+  if (canManageWorkspace) {
+    addActions.push({
+      label: 'New project',
+      Icon: 'project',
+      onSelect: () => {
+        setProjectFormError('')
+        setIsProjectOpen(true)
+      },
+    })
+  }
+  const moreActions: SheetAction[] = [
+    { label: 'Tasks', Icon: 'task', onSelect: () => goToPage('tasks') },
+    { label: 'Daily log', Icon: 'update', onSelect: () => goToPage('daily-log') },
+    { label: 'Crew & equipment', Icon: 'crew', onSelect: () => openResourcesForm('crew') },
+    { label: 'Ask SitePulse AI', Icon: 'ai', onSelect: () => setAiSignal((n) => n + 1) },
+    { label: 'Send feedback', Icon: 'feedback', onSelect: () => setFeedbackSignal((n) => n + 1) },
+    { label: 'Account & settings', Icon: 'account', onSelect: () => goToPage('account') },
+  ]
+
   const filteredTasks = dashboardTasks.filter((task) => {
     if (taskDateFilter === 'today') return task.scheduledFor === todayForTasks
     if (taskDateFilter === 'overdue') {
@@ -2533,6 +2590,7 @@ function App() {
     'daily-log': 'daily-log',
     reports: 'reports',
     account: 'tasks',
+    tasks: 'tasks',
   }
 
   return (
@@ -2593,19 +2651,19 @@ function App() {
       </aside>
 
       <div className="lg:pl-60">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#071c23] text-white lg:static lg:border-0 lg:bg-transparent lg:text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#04162e] text-white lg:static lg:border-0 lg:bg-transparent lg:text-slate-900">
         <div className="relative mx-auto flex h-16 max-w-[1500px] items-center justify-between px-4 lg:h-[72px] lg:px-8">
           <button
             type="button"
             onClick={() => goToPage('today')}
             className="inline-flex items-center gap-2 text-xl font-black tracking-tight lg:hidden"
           >
-            <img
-              src="/sitepulse-logo-mark.svg?v=2"
-              alt=""
-              className="h-9 w-9 rounded-xl bg-white p-1"
-            />
-            <span>SITE<span className="text-lime-400">PULSE</span></span>
+            <img src={emblem} alt="" className="h-10 w-10 object-contain" />
+            <span className="h-9 w-px bg-white/30" />
+            <span className="text-left leading-none">
+              <span className="block text-xl">SITE<span className="text-[#8ce600]">PULSE</span></span>
+              <span className="mt-1 block text-[7px] font-bold tracking-[0.2em]">BUILD. TRACK. DELIVER.</span>
+            </span>
           </button>
 
           <nav className="hidden">
@@ -2745,13 +2803,14 @@ function App() {
               onClick={() => goToPage('account')}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-200 text-slate-700 hover:bg-lime-300"
             >
-              <UserRound size={19} />
+              <span className="text-sm font-extrabold lg:hidden">{initials}</span>
+              <UserRound size={19} className="hidden lg:block" />
             </button>
           </div>
         </div>
       </header>
 
-      <div className="mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:px-8 lg:pt-4">
+      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${activePage === 'today' && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm">
             <Building2 size={15} className="text-lime-700" />
@@ -2780,9 +2839,30 @@ function App() {
 
       {isPageLoading ? (
         <LoadingSkeleton page={skeletonPageFor[activePage]} />
-      ) : activePage === 'today' ? (
+      ) : activePage === 'today' || activePage === 'tasks' ? (
         <main className="mx-auto max-w-7xl px-4 py-5 sm:py-6 lg:px-8 lg:py-8">
-          <section className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-7">
+          {activePage === 'today' && (
+            <>
+          <DashboardHome
+            organizationId={selectedWorkspace.id}
+            workspaceName={selectedWorkspace.name}
+            greeting={timeGreeting()}
+            firstName={profileName.trim().split(/\s+/)[0] ?? ''}
+            projects={projects}
+            project={featuredProject}
+            projectsStatus={projectsStatus}
+            projectsError={projectsError}
+            tasksToday={tasksTodayCount}
+            activity={recentActivity}
+            lastUpdated={dashboardUpdates.map((update) => update.createdAt).sort().reverse()[0]}
+            onChooseProject={chooseFeaturedProject}
+            onOpenProject={openProject}
+            onOpenProjects={() => goToPage('projects')}
+            onOpenTasks={() => goToPage('tasks')}
+            onViewAll={() => goToPage('daily-log')}
+            onAskAi={() => setAiSignal((n) => n + 1)}
+          />
+          <section className="mb-6 hidden flex-wrap lg:flex items-end justify-between gap-x-4 gap-y-3 sm:mb-7">
             <div>
               <p className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-lime-800">
                 <span className="h-1.5 w-1.5 rounded-full bg-lime-500" />
@@ -2812,6 +2892,7 @@ function App() {
 
           
 
+          <div className="mt-4 lg:mt-0">
           <GettingStarted
             workspaceId={selectedWorkspace.id}
             userId={currentUserId}
@@ -2831,8 +2912,9 @@ function App() {
             onOpenResources={() => openResourcesForm('crew')}
             onOpenReports={() => goToPage('reports')}
           />
+          </div>
 
-          <section className="grid items-stretch gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.85fr)]">
+          <section className="hidden items-stretch gap-4 sm:gap-5 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.85fr)]">
             <div
               style={{
                 backgroundImage: "linear-gradient(90deg, rgba(4, 20, 26, 0.96) 0%, rgba(4, 20, 26, 0.82) 45%, rgba(4, 20, 26, 0.28) 100%), url('/sitepulse-project-hero.jpg')",
@@ -2987,7 +3069,25 @@ function App() {
             </aside>
           </section>
 
-          <section className="mt-5 grid gap-4 sm:mt-6 sm:gap-5">
+            </>
+          )}
+
+          {activePage === 'tasks' && projects.length > 1 && (
+            <select
+              aria-label="Choose the project"
+              value={featuredProject?.id ?? ''}
+              onChange={(event) => chooseFeaturedProject(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold"
+            >
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <section className={`mt-5 gap-4 sm:mt-6 sm:gap-5 ${activePage === 'tasks' ? 'grid' : 'hidden lg:grid'}`}>
             <div className="overflow-hidden rounded-[24px] border border-[#dce4d9] bg-[#fffefb] p-4 shadow-[0_14px_32px_-28px_rgba(16,26,42,0.45)] sm:p-6 md:p-7">
               <div className="mb-4 flex flex-col justify-between gap-3 border-b border-[#e8ede4] pb-4 sm:flex-row sm:items-center">
                 <div>
@@ -3126,7 +3226,7 @@ function App() {
               )}
             </div>
 
-            <div className="space-y-5">
+            <div className={activePage === 'tasks' ? 'hidden' : 'space-y-5'}>
               <div className="rounded-2xl border border-[#dce4d9] bg-[#fffefb] p-4 shadow-sm sm:p-5">
                 <div className="flex items-center justify-between">
                   <div>
@@ -4061,73 +4161,27 @@ equipment={equipment}
 
       </div>
 
-      <AiAssistant compact={activePage === 'reports'} key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
+      <AiAssistant openSignal={aiSignal} key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
 
       <FeedbackButton
-        compact={activePage === 'reports'}
+        openSignal={feedbackSignal}
         page={activePage}
         role={selectedWorkspace.role}
         workspaceName={selectedWorkspace.name}
         isOnline={isOnline}
       />
 
-      <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-3 py-2 backdrop-blur lg:hidden">
-        <div className="mx-auto flex max-w-lg items-center justify-around">
-          <button
-            type="button"
-            onClick={() => goToPage('today')}
-            className={`flex flex-col items-center gap-1 px-2 py-1 ${
-              activePage === 'today' ? 'text-lime-700' : 'text-slate-500'
-            }`}
-          >
-            <CalendarDays size={19} />
-            <span className="text-[11px]">Dashboard</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => goToPage('projects')}
-            className={`flex flex-col items-center gap-1 px-2 py-1 ${
-              activePage === 'projects' || activePage === 'project-details'
-                ? 'text-lime-700'
-                : 'text-slate-500'
-            }`}
-          >
-            <FolderOpen size={19} />
-            <span className="text-[11px]">Projects</span>
-          </button>
-          {canWriteSiteUpdates && (
-            <button
-              type="button"
-              aria-label="Add site update"
-              onClick={openUpdateForm}
-              disabled={projects.length === 0}
-              className="-mt-5 flex h-11 w-11 items-center justify-center rounded-full bg-lime-400 text-slate-950 shadow-lg ring-4 ring-[#f4f4f0] disabled:opacity-50"
-            >
-              <Plus size={23} />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => goToPage('reports')}
-            className={`flex flex-col items-center gap-1 px-2 py-1 ${
-              activePage === 'reports' ? 'text-lime-700' : 'text-slate-500'
-            }`}
-          >
-            <ClipboardList size={19} />
-            <span className="text-[11px]">Reports</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => goToPage('daily-log')}
-            className={`flex flex-col items-center gap-1 px-2 py-1 ${
-              activePage === 'daily-log' ? 'text-lime-700' : 'text-slate-500'
-            }`}
-          >
-            <FileText size={19} />
-            <span className="text-[11px]">Daily log</span>
-          </button>
-        </div>
-      </nav>
+      <BottomNav
+        active={
+          activePage === 'today' ? 'today'
+            : activePage === 'projects' || activePage === 'project-details' ? 'projects'
+              : activePage === 'reports' ? 'reports'
+                : 'more'
+        }
+        addActions={addActions}
+        moreActions={moreActions}
+        onNavigate={goToPage}
+      />
 
       {isResourcesOpen && (
         <div
