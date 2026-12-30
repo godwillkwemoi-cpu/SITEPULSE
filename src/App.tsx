@@ -7,6 +7,7 @@ import Reports from './Reports'
 import LoadingSkeleton from './LoadingSkeleton'
 import PhotoGrid from './PhotoGrid'
 import PhotoPicker from './PhotoPicker'
+import WorkspaceChooser from './WorkspaceChooser'
 import FeedbackButton from './FeedbackButton'
 import AiImprove from './AiImprove'
 import AiAssistant from './AiAssistant'
@@ -380,52 +381,6 @@ function WorkspaceSetup({ onCreated }: { onCreated: () => void }) {
             {isSubmitting ? 'Creating workspace…' : 'Create workspace'}
           </button>
         </form>
-      </section>
-    </main>
-  )
-}
-
-function WorkspaceChooser({
-  workspaces,
-  onChoose,
-}: {
-  workspaces: Workspace[]
-  onChoose: (workspace: Workspace) => void
-}) {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f4f4f0] px-5 py-10">
-      <section className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-6 shadow-lg sm:p-8">
-        <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-lime-100 text-lime-800">
-          <Building2 size={24} />
-        </div>
-        <h1 className="text-2xl font-bold">Choose a workspace</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">
-          Select the team workspace you want to open.
-        </p>
-
-        <div className="mt-6 space-y-3">
-          {workspaces.map((workspace) => (
-            <button
-              key={workspace.id}
-              type="button"
-              onClick={() => onChoose(workspace)}
-              className="flex w-full items-center justify-between rounded-2xl border border-slate-200 p-4 text-left hover:border-lime-400 hover:bg-lime-50"
-            >
-              <span className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#101a2a] text-lime-300">
-                  <Building2 size={19} />
-                </span>
-                <span>
-                  <span className="block font-bold">{workspace.name}</span>
-                  <span className="mt-1 block text-xs capitalize text-slate-500">
-                    {workspace.role}
-                  </span>
-                </span>
-              </span>
-              <ChevronRight size={19} className="text-slate-400" />
-            </button>
-          ))}
-        </div>
       </section>
     </main>
   )
