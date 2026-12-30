@@ -4106,9 +4106,10 @@ equipment={equipment}
 
       </div>
 
-      <AiAssistant key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
+      <AiAssistant compact={activePage === 'reports'} key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
 
       <FeedbackButton
+        compact={activePage === 'reports'}
         page={activePage}
         role={selectedWorkspace.role}
         workspaceName={selectedWorkspace.name}

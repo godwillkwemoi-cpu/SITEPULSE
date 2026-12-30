@@ -240,13 +240,23 @@ function AuthScreen({
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-[#edf2f3] px-4 py-5 sm:px-6 sm:py-8">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-white sm:bg-[#edf2f3] sm:px-6 sm:py-8">
+      {/* Corner shapes on phones. */}
+      <svg aria-hidden="true" viewBox="0 0 270 170" className="pointer-events-none absolute left-0 top-0 z-10 w-[48%] max-w-52 sm:hidden">
+        <path d="M0 0H270C220 30 190 62 130 84C85 80 40 105 0 140Z" fill="#061326" />
+        <path d="M0 140C40 100 80 78 130 84C170 82 210 62 245 30C200 92 150 106 105 100C70 100 40 135 0 170Z" fill="#8ce600" />
+      </svg>
+      <svg aria-hidden="true" viewBox="0 0 300 170" className="pointer-events-none absolute bottom-0 right-0 z-10 w-[55%] max-w-60 sm:hidden">
+        <path d="M300 0L255 85L300 62Z" fill="#8ce600" />
+        <path d="M300 75C220 130 150 118 60 170H170Z" fill="#8ce600" />
+        <path d="M300 88L170 170H0C80 135 190 150 300 88V170H170Z" fill="#061326" />
+      </svg>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -left-28 top-10 h-80 w-80 rounded-full bg-lime-200/40 blur-3xl" />
         <div className="absolute -right-28 bottom-0 h-96 w-96 rounded-full bg-sky-200/40 blur-3xl" />
       </div>
 
-      <section className="relative grid w-full max-w-6xl overflow-hidden rounded-[28px] border border-white/80 bg-white shadow-[0_28px_90px_-35px_rgba(15,23,42,0.35)] lg:min-h-[720px] lg:grid-cols-[1.02fr_0.98fr]">
+      <section className="relative grid w-full max-w-6xl overflow-hidden bg-white sm:rounded-[28px] sm:border sm:border-white/80 sm:shadow-[0_28px_90px_-35px_rgba(15,23,42,0.35)] lg:min-h-[720px] lg:grid-cols-[1.02fr_0.98fr]">
         <aside className="relative hidden overflow-hidden bg-[#101a2a] px-10 py-10 text-white lg:flex lg:flex-col lg:justify-between xl:px-14 xl:py-12">
           <div aria-hidden="true" className="absolute inset-0 opacity-80">
             <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-lime-400/15 blur-3xl" />
@@ -365,19 +375,19 @@ function AuthScreen({
           </p>
         </aside>
 
-        <section className="flex items-center justify-center px-6 py-9 sm:px-10 sm:py-12 lg:px-10 xl:px-14">
+        <section className="flex items-center justify-center px-6 pb-28 pt-20 sm:px-10 sm:py-12 lg:px-10 xl:px-14">
           <div className="w-full max-w-md">
             {onBackToLanding && !isPasswordRecovery && (
               <button
                 type="button"
                 onClick={onBackToLanding}
-                className="mb-6 inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-[#101a2a]"
+                className="mb-4 inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-[#101a2a]"
               >
                 <ArrowLeft size={16} /> Back to SITEPULSE
               </button>
             )}
             <div className="mb-8 flex items-center gap-3 lg:hidden">
-              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200">
+              <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200">
                 <img
                   src="/sitepulse-logo-mark.svg?v=2"
                   alt=""
@@ -385,7 +395,7 @@ function AuthScreen({
                   draggable={false}
                 />
               </span>
-              <span className="text-lg font-black tracking-tight text-[#101a2a]">
+              <span className="text-2xl font-black tracking-tight text-[#101a2a]">
                 SITE<span className="text-lime-600">PULSE</span>
               </span>
             </div>
@@ -556,7 +566,7 @@ function AuthScreen({
 
               {!isSignUp && !isForgotPassword && !isPasswordRecovery && (
                 <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-600">
+                  <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap text-[12.5px] text-slate-600 sm:text-sm">
                     <input
                       type="checkbox"
                       checked={rememberMe}
@@ -573,7 +583,7 @@ function AuthScreen({
                       setErrorMessage('')
                       setPassword('')
                     }}
-                    className="min-h-11 px-1 text-sm font-semibold text-[#446108] underline decoration-lime-400 underline-offset-4 hover:text-[#101a2a]"
+                    className="min-h-11 whitespace-nowrap text-[12.5px] font-semibold sm:text-sm text-[#446108] underline decoration-lime-400 underline-offset-4 hover:text-[#101a2a]"
                   >
                     Forgot password?
                   </button>
@@ -654,9 +664,6 @@ function AuthScreen({
               </p>
             </div>
 
-            <p className="mt-6 text-center text-[11px] leading-5 text-slate-400">
-              Secure sign-in for your SITEPULSE account.
-            </p>
             <p className="mt-3 text-center text-xs leading-5 text-slate-500">
               {isSignUp ? 'By creating an account, you agree to our ' : 'Read our '}
               <a

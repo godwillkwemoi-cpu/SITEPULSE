@@ -13,7 +13,8 @@ const examples = [
   'What needs attention?',
 ]
 
-export default function AiAssistant({ organizationId, projects }: {
+export default function AiAssistant({ organizationId, projects, compact }: {
+  compact?: boolean
   organizationId: string
   projects: { id: string; name: string }[]
 }) {
@@ -57,8 +58,12 @@ export default function AiAssistant({ organizationId, projects }: {
   if (!open) {
     return (
                   <button type="button" onClick={() => setOpen(true)}
-        className="fixed bottom-36 right-4 z-30 flex items-center gap-2 rounded-full bg-lime-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-xl hover:bg-lime-300 lg:bottom-24 lg:right-6">
-        <Bot size={20} /> Ask Pulse
+        aria-label="Ask Pulse"
+        className={`fixed z-30 flex items-center gap-2 rounded-full bg-lime-400 text-sm font-bold text-slate-950 hover:bg-lime-300 lg:bottom-24 lg:right-6 lg:top-auto lg:h-auto lg:w-auto lg:px-5 lg:py-3 lg:shadow-xl ${
+          compact ? 'right-40 top-3 h-10 w-10 justify-center' : 'bottom-36 right-4 px-5 py-3 shadow-xl'
+        }`}>
+        <Bot size={20} />
+        <span className={compact ? 'hidden lg:inline' : ''}>Ask Pulse</span>
       </button>
     )
   }

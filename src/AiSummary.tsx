@@ -35,13 +35,15 @@ export default function AiSummary({ data, approved, onApprove }: Props) {
   }
 
   return (
-    <section className="mb-5 space-y-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      <h2 className="font-bold">AI report summary</h2>
-      <button type="button" onClick={() => void generate()} disabled={busy || data.updates.length === 0}
-        className="inline-flex items-center gap-2 rounded-xl border border-lime-400/40 bg-[#101a2a] px-4 py-2.5 text-sm font-semibold text-white transition hover:border-lime-400 disabled:opacity-50">
-        <Sparkles size={16} className="text-lime-400" />
-        {busy ? 'Writing...' : 'Generate summary'}
-      </button>
+    <section className="mb-3 space-y-2 rounded-2xl border border-dashed border-lime-600/50 bg-white p-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="pl-1 text-sm font-bold">AI summary <span className="font-normal text-slate-500">(optional)</span></h2>
+        <button type="button" onClick={() => void generate()} disabled={busy || data.updates.length === 0}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#101a2a] px-4 text-sm font-semibold text-white disabled:opacity-50">
+          <Sparkles size={16} className="text-lime-400" />
+          {busy ? 'Writing...' : 'Generate'}
+        </button>
+      </div>
       {data.updates.length === 0 && <p className="text-sm text-slate-500">No site updates for this project and period yet.</p>}
       {error && <p className="text-sm text-red-700">{error}</p>}
       {draft && (
