@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Building2, ChevronRight } from 'lucide-react'
 import emblem from './assets/emblem-navy.png'
 import site from './assets/workspace-site.webp'
@@ -11,9 +12,21 @@ export default function WorkspaceChooser<T extends ChooserWorkspace>({
   workspaces: T[]
   onChoose: (workspace: T) => void
 }) {
+  // Match the phone's status bar to the navy corner while this screen is open.
+  useEffect(() => {
+    const existing = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    const meta = existing ?? document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'theme-color' }))
+    const previous = meta.content
+    meta.content = '#0c2139'
+    return () => {
+      if (existing) meta.content = previous
+      else meta.remove()
+    }
+  }, [])
+
   return (
     <main className="flex min-h-dvh justify-center bg-[#f4f7fc] text-[#04142d]">
-      <div className="relative flex w-full max-w-[430px] flex-col overflow-hidden bg-[linear-gradient(180deg,#eaf2fd_0%,#f6f9fe_35%,#f4f7fc_100%)]">
+      <div className="@container relative flex w-full flex-col sm:max-w-[430px] overflow-hidden bg-[linear-gradient(180deg,#eaf2fd_0%,#f6f9fe_35%,#f4f7fc_100%)]">
         <img src={site} alt="" className="pointer-events-none absolute right-0 top-0 w-[57.75%]" />
 
         <svg aria-hidden="true" viewBox="0 0 360 265" className="pointer-events-none absolute left-0 top-0 w-[42.25%]">
@@ -26,10 +39,10 @@ export default function WorkspaceChooser<T extends ChooserWorkspace>({
           <img src={emblem} alt="" className="w-[13%]" />
           <span className="h-14 w-px bg-[#04142d]/40" />
           <span>
-            <span className="block text-[clamp(1.4rem,7.4vw,2rem)] font-extrabold leading-none tracking-tight">
+            <span className="block text-[clamp(1.4rem,7.4cqw,2.4rem)] font-extrabold leading-none tracking-tight">
               SITE<span className="text-[#4fc400]">PULSE</span>
             </span>
-            <span className="mt-1.5 block whitespace-nowrap text-[clamp(0.45rem,2.1vw,0.58rem)] font-bold tracking-[0.2em]">
+            <span className="mt-1.5 block whitespace-nowrap text-[clamp(0.45rem,2.1cqw,0.7rem)] font-bold tracking-[0.2em]">
               BUILD. TRACK. DELIVER.
             </span>
           </span>
@@ -39,8 +52,8 @@ export default function WorkspaceChooser<T extends ChooserWorkspace>({
           <span className="flex h-13 w-13 items-center justify-center rounded-2xl bg-[#e4fbcb] text-[#1f9d00]">
             <Building2 size={28} />
           </span>
-          <h1 className="mt-3 text-[clamp(1.4rem,6.6vw,1.75rem)] font-extrabold tracking-tight">Choose a workspace</h1>
-          <p className="mt-1.5 text-[clamp(0.8rem,3.6vw,0.95rem)] text-[#5b6b8c]">
+          <h1 className="mt-3 text-[clamp(1.4rem,6.6cqw,2.05rem)] font-extrabold tracking-tight">Choose a workspace</h1>
+          <p className="mt-1.5 text-[clamp(0.8rem,3.6cqw,1.08rem)] text-[#5b6b8c]">
             Select the team workspace you want to open.
           </p>
 
@@ -70,7 +83,7 @@ export default function WorkspaceChooser<T extends ChooserWorkspace>({
           </svg>
           <div className="relative flex items-start justify-center gap-3 px-[7%] text-[#1d3557]">
             <span className="mt-2 h-px flex-1 bg-current opacity-60" />
-            <p className="w-[68%] max-w-[17rem] text-center text-[clamp(0.55rem,2.6vw,0.68rem)] font-bold leading-5 tracking-[0.3em]">
+            <p className="w-[68%] max-w-[17rem] text-center text-[clamp(0.55rem,2.6cqw,0.68rem)] font-bold leading-5 tracking-[0.3em]">
               SMARTER CONSTRUCTION TOGETHER
             </p>
             <span className="mt-2 h-px flex-1 bg-current opacity-60" />
