@@ -3,12 +3,25 @@ import { jsPDF } from 'jspdf'
 import autoTable, { type CellHookData } from 'jspdf-autotable'
 import {
   AlertTriangle,
+  BarChart3,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ClipboardList,
+  Clock,
+  Download,
   FileText,
   FolderKanban,
-  Printer,
+  HardHat,
+  Image as ImageIcon,
   Share2,
+  TrendingUp,
+  Users,
+  Funnel,
 } from 'lucide-react'
+import site from './assets/workspace-site.webp'
 import { supabase } from './lib/supabase'
 import { PHOTO_BUCKET } from './lib/site-updates'
 import AiSummary from './AiSummary'
@@ -59,6 +72,7 @@ type ReportsProps = {
   equipment?: ReportEquipment[]
   onOpenDailyLog?: () => void
   onReportShared?: () => void
+  onSwitchWorkspace?: () => void
 }
 
 type RangeKey = 'all' | 'today' | 'week' | 'month' | 'custom'
@@ -87,19 +101,6 @@ const rangeOptions: Array<{ id: RangeKey; label: string }> = [
   { id: 'all', label: 'All time' },
   { id: 'custom', label: 'Custom' },
 ]
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => {
-    const entities: Record<string, string> = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;',
-    }
-    return entities[character]
-  })
-}
 
 function formatDate(value: string | Date): string {
   const date = value instanceof Date ? value : new Date(value)
@@ -239,198 +240,6 @@ function buildReportData(
     completed: rangeTasks.filter((task) => task.status === 'Complete').length,
     updateCounts,
   }
-}
-
-function printReport(
-  data: ReportData,
-  workspaceName: string,
-  preparedBy: string,
-) {
-  const generatedAt = new Date()
-  const printWindow = window.open('', '_blank')
-
-  if (!printWindow) {
-    window.alert(
-      'Your browser blocked the report window. Allow pop-ups for SITEPULSE, then try again.',
-    )
-    return
-  }
-
-  printWindow.opener = null
-
-  const projectRows = data.projects.length
-    ? data.projects
-        .map(
-          (project) => `
-            <div class="project">
-              <div class="project-top">
-                <strong>${escapeHtml(project.name)}</strong>
-                <span>${Math.round(project.progress)}%</span>
-              </div>
-              ${project.location ? `<div class="project-loc">${escapeHtml(project.location)}</div>` : ''}
-              <div class="bar"><div class="bar-fill" style="width:${Math.max(0, Math.min(100, project.progress))}%"></div></div>
-            </div>`,
-        )
-        .join('')
-    : '<p class="empty">No projects recorded.</p>'
-
-  const overdueRows = data.overdue.length
-    ? data.overdue
-        .map(
-          (task) => `
-            <tr>
-              <td>${escapeHtml(task.title)}</td>
-              <td>${escapeHtml(task.projectName)}</td>
-              <td class="late">${task.scheduledFor ? escapeHtml(formatDay(task.scheduledFor)) : ''}</td>
-            </tr>`,
-        )
-        .join('')
-    : '<tr><td colspan="3" class="empty">No overdue tasks.</td></tr>'
-
-  const taskRows = data.tasks.length
-    ? data.tasks
-        .map(
-          (task) => `
-            <tr>
-              <td>${escapeHtml(task.title)}</td>
-              <td>${escapeHtml(task.projectName)}</td>
-              <td>${task.scheduledFor ? escapeHtml(formatDay(task.scheduledFor)) : 'Not scheduled'}</td>
-              <td><span class="status">${escapeHtml(task.status)}</span></td>
-            </tr>`,
-        )
-        .join('')
-    : '<tr><td colspan="4" class="empty">No tasks recorded for this period.</td></tr>'
-
-  const updateCards = data.updates.length
-    ? data.updates
-        .slice(0, 20)
-        .map(
-          (update) => `
-            <article class="update">
-              <p class="update-meta">${escapeHtml(update.type)} · ${escapeHtml(formatDate(update.createdAt))}</p>
-              <p>${escapeHtml(update.text)}</p>
-            </article>`,
-        )
-        .join('')
-    : '<p class="empty">No site updates recorded for this period.</p>'
-
-  const breakdown = `${data.updateCounts['Progress'] ?? 0} progress · ${data.updateCounts['Delay or issue'] ?? 0} delay or issue · ${data.updateCounts['Safety note'] ?? 0} safety note`
-
-  const reportHtml = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SITEPULSE Report - ${escapeHtml(data.projectLabel)} - ${escapeHtml(generatedAt.toISOString().slice(0, 10))}</title>
-  <style>
-    :root { color-scheme: light; font-family: Arial, Helvetica, sans-serif; color: #172033; }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: #f1f5f9; padding: 32px 18px; }
-    .page { max-width: 850px; margin: 0 auto; background: #fff; padding: 42px; border-radius: 18px; box-shadow: 0 12px 40px rgba(15, 23, 42, .10); }
-    .brand { color: #52720b; font-size: 12px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
-    h1 { margin: 10px 0 14px; font-size: 30px; letter-spacing: -.03em; }
-    .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; font-size: 13px; }
-    .meta span { color: #64748b; display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 2px; }
-    .summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 24px 0; }
-    .metric { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; }
-    .metric-label { color: #64748b; font-size: 11px; }
-    .metric-value { display: block; margin-top: 5px; font-size: 24px; font-weight: 700; }
-    .metric.alert .metric-value { color: #b91c1c; }
-    section { margin-top: 26px; }
-    h2 { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; font-size: 17px; }
-    .project { margin: 12px 0; break-inside: avoid; }
-    .project-top { display: flex; justify-content: space-between; font-size: 14px; }
-    .project-loc { color: #64748b; font-size: 12px; margin-top: 2px; }
-    .bar { height: 8px; border-radius: 999px; background: #e2e8f0; margin-top: 6px; overflow: hidden; }
-    .bar-fill { height: 100%; background: #62e600; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 10px 9px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; font-size: 13px; }
-    th { color: #64748b; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
-    .late { color: #b91c1c; font-weight: 700; }
-    .status { display: inline-block; border-radius: 999px; background: #f1f5f9; padding: 4px 9px; font-size: 11px; font-weight: 700; }
-    .breakdown { color: #475569; font-size: 13px; margin: 0 0 10px; }
-    .update { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin: 10px 0; break-inside: avoid; }
-    .update p { margin: 0; line-height: 1.55; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .update .update-meta { color: #52720b; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 6px; }
-    .empty { color: #64748b; }
-    .footer { margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 12px; color: #94a3b8; font-size: 10px; }
-    @media (max-width: 600px) {
-      body { padding: 0; background: #fff; }
-      .page { padding: 24px 18px; border-radius: 0; box-shadow: none; }
-      .summary { grid-template-columns: repeat(2, 1fr); }
-      .meta { grid-template-columns: 1fr; }
-    }
-    @page { size: A4; margin: 16mm; }
-    @media print {
-      body { padding: 0; background: #fff; }
-      .page { max-width: none; padding: 0; border-radius: 0; box-shadow: none; }
-      .summary, .metric, .update, table, tr { break-inside: avoid; }
-      h2 { break-after: avoid; }
-    }
-  </style>
-</head>
-<body>
-  <main class="page">
-    <header>
-      <div class="brand">SITEPULSE · Project report</div>
-      <h1>${escapeHtml(data.projectLabel)}</h1>
-      <div class="meta">
-        <div><span>Workspace</span>${escapeHtml(workspaceName)}</div>
-        <div><span>Period</span>${escapeHtml(data.periodLabel)}</div>
-        <div><span>Prepared by</span>${escapeHtml(preparedBy || 'Not specified')}</div>
-        <div><span>Generated</span>${escapeHtml(formatDate(generatedAt))}</div>
-      </div>
-    </header>
-
-    <div class="summary" aria-label="Report summary">
-      <div class="metric"><span class="metric-label">Total tasks</span><strong class="metric-value">${data.tasks.length}</strong></div>
-      <div class="metric"><span class="metric-label">Planned</span><strong class="metric-value">${data.planned}</strong></div>
-      <div class="metric"><span class="metric-label">In progress</span><strong class="metric-value">${data.inProgress}</strong></div>
-      <div class="metric"><span class="metric-label">Completed</span><strong class="metric-value">${data.completed}</strong></div>
-      <div class="metric ${data.overdue.length > 0 ? 'alert' : ''}"><span class="metric-label">Overdue</span><strong class="metric-value">${data.overdue.length}</strong></div>
-    </div>
-
-    <section>
-      <h2>Project progress</h2>
-      ${projectRows}
-    </section>
-
-    <section>
-      <h2>Overdue tasks</h2>
-      <table>
-        <thead><tr><th>Task</th><th>Project</th><th>Was due</th></tr></thead>
-        <tbody>${overdueRows}</tbody>
-      </table>
-    </section>
-
-    <section>
-      <h2>Tasks</h2>
-      <table>
-        <thead><tr><th>Task</th><th>Project</th><th>Planned date</th><th>Status</th></tr></thead>
-        <tbody>${taskRows}</tbody>
-      </table>
-    </section>
-
-    <section>
-      <h2>Site updates</h2>
-      <p class="breakdown">${escapeHtml(breakdown)}</p>
-      ${updateCards}
-    </section>
-
-    <footer class="footer">Generated by SITEPULSE</footer>
-  </main>
-  <script>
-    window.addEventListener('load', function () {
-      window.setTimeout(function () { window.print(); }, 300);
-    });
-  </script>
-</body>
-</html>`
-
-  printWindow.document.open()
-  printWindow.document.write(reportHtml)
-  printWindow.document.close()
-  printWindow.focus()
 }
 
 // ---------------------------------------------------------------------------
@@ -1117,6 +926,7 @@ function Reports({
   equipment = [],
   onOpenDailyLog,
   onReportShared,
+  onSwitchWorkspace,
 }: ReportsProps) {
   const [projectId, setProjectId] = useState('all')
   const [range, setRange] = useState<RangeKey>('today')
@@ -1125,6 +935,7 @@ function Reports({
   const [isPreparing, setIsPreparing] = useState(false)
   const [readyFile, setReadyFile] = useState<{ file: File; signature: string } | null>(null)
   const [shareMessage, setShareMessage] = useState('')
+  const [showAllOverdue, setShowAllOverdue] = useState(false)
   const reportSignature = `${projectId}|${range}|${fromDate}|${toDate}`
 
   const data = buildReportData(
@@ -1144,17 +955,43 @@ function Reports({
     today: 'Today', week: '7 days', month: '30 days', all: 'All', custom: 'Custom',
   }
   const figures = [
-    { label: 'Progress', value: `${data.averageProgress}%`, tone: '' },
-    { label: 'Tasks done', value: `${data.completed}/${data.tasks.length}`, tone: '' },
-    { label: 'Overdue', value: data.overdue.length, tone: data.overdue.length ? 'text-red-700' : '' },
-    { label: 'Delays', value: delayCount, tone: delayCount ? 'text-amber-700' : '' },
+    { label: 'Progress', value: `${data.averageProgress}%`, Icon: TrendingUp, color: 'text-[#2faa3c]', alert: false },
+    { label: 'Tasks done', value: `${data.completed}/${data.tasks.length}`, Icon: CheckCircle2, color: 'text-[#2faa3c]', alert: false },
+    { label: 'Overdue', value: data.overdue.length, Icon: AlertTriangle, color: 'text-red-600', alert: data.overdue.length > 0 },
+    { label: 'Delays', value: delayCount, Icon: Clock, color: delayCount ? 'text-amber-600' : 'text-[#3b4f8f]', alert: false },
   ]
   const contents = [
-    ['Tasks', data.tasks.length],
-    ['Site updates', data.updates.length],
-    ['Photos', photoCount],
-    ['Crew and equipment', crewMembers.length + equipment.length],
-  ] as const
+    { label: 'Tasks', count: data.tasks.length, Icon: ClipboardList },
+    { label: 'Site updates', count: data.updates.length, Icon: Users },
+    { label: 'Photos', count: photoCount, Icon: ImageIcon },
+    { label: 'Crew and equipment', count: crewMembers.length + equipment.length, Icon: HardHat },
+  ]
+
+  // Saves the PDF on the device without opening the share window.
+  async function handleExport() {
+    setShareMessage('')
+    setIsPreparing(true)
+    try {
+      const { file, missing } = await createReportFile(data, workspaceName, preparedBy, crewMembers, equipment)
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = file.name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+      setShareMessage(
+        missing > 0
+          ? `PDF saved. ${missing} photo${missing === 1 ? ' was' : 's were'} left out (no connection, or over the ${PDF_PHOTO_LIMIT}-photo limit).`
+          : 'PDF saved to your downloads.',
+      )
+    } catch {
+      setShareMessage('Could not prepare the report. Please try again.')
+    } finally {
+      setIsPreparing(false)
+    }
+  }
 
   async function handleShare() {
     setShareMessage('')
@@ -1200,73 +1037,86 @@ function Reports({
     }
   }
 
+  const card = 'rounded-3xl border border-slate-200/70 bg-white shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)]'
+
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-24 pt-4 sm:px-5 lg:px-8 lg:py-10">
-      <h1 className="mb-3 text-2xl font-bold tracking-tight sm:text-4xl">Reports</h1>
-
-      <section className="mb-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <select
-          aria-label="Project"
-          value={projectId}
-          onChange={(event) => setProjectId(event.target.value)}
-          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
-        >
-          <option value="all">All projects</option>
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </select>
-
-        <div role="group" aria-label="Report period" className="mt-2 grid grid-cols-5 rounded-xl bg-slate-100 p-1">
-          {rangeOptions.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={range === option.id}
-              onClick={() => setRange(option.id)}
-              className={`min-h-11 rounded-lg text-[13px] font-semibold ${
-                range === option.id ? 'bg-[#101a2a] text-white' : 'text-slate-600'
-              }`}
+    <main className="mx-auto max-w-7xl px-4 pb-4 pt-3 text-[#04142d] sm:px-5 lg:px-8 lg:py-8">
+      <section className="relative -mx-4 -mt-3 overflow-hidden px-4 pb-3 pt-3 sm:-mx-5 sm:px-5 lg:mx-0 lg:px-0">
+        <img src={site} alt="" className="pointer-events-none absolute bottom-0 right-0 w-[60%] max-w-[300px] opacity-45 grayscale [mask-image:linear-gradient(to_right,transparent,black_55%)]" />
+        <span aria-hidden="true" className="absolute right-0 top-0 h-9 w-28 bg-[#7ae000] [clip-path:polygon(100%_0,100%_50%,0_100%)] lg:hidden" />
+        <div className="relative">
+          <button type="button" onClick={onSwitchWorkspace} disabled={!onSwitchWorkspace}
+            className="flex max-w-[60%] items-center gap-2 rounded-full border border-slate-200 bg-white py-2 pl-4 pr-3.5 text-[13px] font-bold shadow-sm lg:hidden">
+            <Building2 size={20} className="shrink-0 text-[#2f9e00]" />
+            <span className="truncate">{workspaceName}</span>
+            {onSwitchWorkspace && <ChevronDown size={16} className="shrink-0" />}
+          </button>
+          <p className="mt-4 flex items-center gap-2.5 text-xs font-bold uppercase tracking-wide">
+            <span className="h-2 w-2 rounded-full bg-[#8ce600]" /> Reports
+          </p>
+          <h1 className="text-4xl font-extrabold tracking-tight">Reports</h1>
+          <p className="mt-1 text-sm text-[#44557a]">Track progress, view insights and download reports.</p>
+          <label className="relative mt-4 flex w-fit max-w-full items-center rounded-full border border-slate-200 bg-white shadow-sm">
+            <Funnel size={19} className="pointer-events-none absolute left-4" />
+            <select
+              aria-label="Project"
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+              className="min-h-11 max-w-full appearance-none truncate rounded-full bg-transparent pl-12 pr-10 text-[13px] font-bold outline-none"
             >
-              {shortRange[option.id]}
-            </button>
-          ))}
+              <option value="all">All projects</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>{project.name}</option>
+              ))}
+            </select>
+            <ChevronDown size={17} className="pointer-events-none absolute right-4" />
+          </label>
         </div>
-
-        {range === 'custom' && (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:max-w-lg">
-            <label className="block text-sm font-semibold text-slate-700">
-              From
-              <input
-                type="date"
-                value={fromDate}
-                max={toDate || undefined}
-                onChange={(event) => setFromDate(event.target.value)}
-                className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal sm:min-h-0"
-              />
-            </label>
-            <label className="block text-sm font-semibold text-slate-700">
-              To
-              <input
-                type="date"
-                value={toDate}
-                min={fromDate || undefined}
-                onChange={(event) => setToDate(event.target.value)}
-                className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal sm:min-h-0"
-              />
-            </label>
-          </div>
-        )}
-        <p className="mt-2 text-xs text-slate-500">{data.periodLabel}</p>
       </section>
 
+      <div role="group" aria-label="Report period" className="flex rounded-full border border-slate-200 bg-white p-1 shadow-sm lg:max-w-xl">
+        {rangeOptions.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={range === option.id}
+            onClick={() => setRange(option.id)}
+            className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-[13px] font-bold ${
+              range === option.id
+                ? 'flex-[1.5] border-b-4 border-[#8ce600] bg-[#04162e] text-white'
+                : 'flex-1'
+            }`}
+          >
+            {range === option.id && <CalendarDays size={16} className="hidden shrink-0 min-[360px]:block" />}
+            {shortRange[option.id]}
+          </button>
+        ))}
+      </div>
+
+      {range === 'custom' && (
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:max-w-lg">
+          <label className="block min-w-0 text-sm font-semibold">
+            From
+            <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)}
+              className="mt-1 min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 font-normal" />
+          </label>
+          <label className="block min-w-0 text-sm font-semibold">
+            To
+            <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)}
+              className="mt-1 min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 font-normal" />
+          </label>
+        </div>
+      )}
+      <p className="my-3 flex items-center gap-2 text-[13px] font-semibold">
+        <CalendarDays size={17} /> {data.periodLabel}
+      </p>
+
       <section className="mb-3 grid grid-cols-4 gap-2">
-        {figures.map((figure) => (
-          <div key={figure.label} className="min-w-0 rounded-2xl border border-slate-200 bg-white px-1 py-3 text-center">
-            <p className={`text-xl font-extrabold ${figure.tone}`}>{figure.value}</p>
-            <p className="text-[11px] text-slate-500">{figure.label}</p>
+        {figures.map(({ label, value, Icon, color, alert }) => (
+          <div key={label} className={`flex min-w-0 flex-col items-center rounded-2xl border px-1 py-3 text-center shadow-sm ${alert ? 'border-red-100 bg-red-50' : 'border-slate-200/70 bg-white'}`}>
+            <Icon size={28} className={color} />
+            <p className="mt-1.5 text-2xl font-extrabold leading-none">{value}</p>
+            <p className="mt-1.5 text-xs text-[#44557a]">{label}</p>
           </div>
         ))}
       </section>
@@ -1278,93 +1128,77 @@ function Reports({
         onApprove={(text) => { setApproval({ key: summaryKey, text }); setReadyFile(null) }}
       />
 
-      <section className="mb-3 rounded-2xl border border-slate-200 bg-white px-4 pb-1 pt-3 shadow-sm">
-        <h2 className="pb-2 text-xs font-bold text-slate-500">In this report</h2>
+      <section className={`${card} mb-3 px-4 pb-1 pt-3`}>
+        <div className="flex items-center justify-between gap-2 pb-2.5">
+          <h2 className="flex items-center gap-3 font-bold">
+            <BarChart3 size={22} /> In this report
+          </h2>
+          <button type="button" onClick={() => void handleExport()} disabled={isPreparing}
+            className="flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 text-[13px] font-bold disabled:opacity-60">
+            <Download size={17} /> Export PDF
+          </button>
+        </div>
         <dl>
-          {contents.map(([label, count]) => (
-            <div key={label} className="flex justify-between border-t border-slate-100 py-2.5 text-sm">
-              <dt>{label}</dt>
-              <dd className="font-bold">{count}</dd>
+          {contents.map(({ label, count, Icon }) => (
+            <div key={label} className="flex items-center gap-3 border-t border-slate-100 py-3 text-sm">
+              <Icon size={20} />
+              <dt className="flex-1">{label}</dt>
+              <dd className="font-extrabold">{count}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      {/* Stays above the phone's bottom menu; sits normally on a computer. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 pb-[5.25rem] pt-2.5 lg:p-0 lg:static lg:mb-4 lg:max-w-md lg:border-0 lg:bg-transparent lg:p-0">
-        {shareMessage && (
-          <p role="status" className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-900">
-            {shareMessage}
-          </p>
-        )}
-        <div className="flex gap-2">
-          {readyFile && readyFile.signature === reportSignature ? (
-            <button
-              type="button"
-              onClick={() => void sendReadyFile()}
-              className="min-h-12 flex-1 rounded-xl bg-lime-400 text-sm font-extrabold text-slate-950"
-            >
-              PDF ready · Send it
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleShare()}
-              disabled={isPreparing}
-              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-lime-400 text-sm font-extrabold text-slate-950 disabled:opacity-60"
-            >
-              <Share2 size={18} />
-              {isPreparing ? 'Preparing PDF…' : 'Share PDF report'}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label="Print or save as PDF"
-            title="Print or save as PDF"
-            onClick={() => printReport(data, workspaceName, preparedBy)}
-            className="inline-flex min-h-12 w-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-900"
-          >
-            <Printer size={20} />
-          </button>
-        </div>
-      </div>
-
       {data.overdue.length > 0 && (
-        <section className="mt-4 rounded-3xl border border-red-200 bg-white p-4 shadow-sm sm:p-6 lg:mt-5">
-          <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700">
-              <AlertTriangle size={20} />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-bold">Overdue tasks</h2>
-              <p className="text-sm leading-5 text-slate-500">Planned dates that have already passed</p>
-            </div>
-          </div>
-          <div className="space-y-2">
-            {data.overdue.slice(0, 6).map((task, index) => (
-              <div
-                key={`${task.title}-${index}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 p-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">{task.title}</p>
-                  <p className="truncate text-xs text-slate-500">{task.projectName}</p>
-                </div>
-                <span className="text-xs font-semibold text-red-700">
+        <section className="mb-3 rounded-3xl border border-red-100 bg-red-50 p-4">
+          <button type="button" onClick={() => setShowAllOverdue(!showAllOverdue)} aria-expanded={showAllOverdue} className="flex w-full items-center gap-3 text-left">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+              <AlertTriangle size={22} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">Overdue tasks</span>
+              <span className="block text-xs text-[#44557a]">Planned dates that have already passed</span>
+            </span>
+            <span className="shrink-0 rounded-full bg-red-800 px-3 py-1.5 text-xs font-bold text-white">{data.overdue.length} overdue</span>
+            <ChevronRight size={20} className={`shrink-0 text-red-700 ${showAllOverdue ? 'rotate-90' : ''}`} />
+          </button>
+          <ul className="mt-3 space-y-2">
+            {data.overdue.slice(0, showAllOverdue ? 20 : 1).map((task, index) => (
+              <li key={`${task.title}-${index}`} className="flex flex-wrap items-end justify-between gap-2">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-bold">{task.title}</span>
+                  <span className="block truncate text-xs text-[#44557a]">{task.projectName}</span>
+                </span>
+                <span className="text-xs font-bold text-red-700">
                   Due {task.scheduledFor ? formatDay(task.scheduledFor) : ''}
                 </span>
-              </div>
+              </li>
             ))}
-            {data.overdue.length > 6 && (
-              <p className="text-xs text-slate-500">
-                and {data.overdue.length - 6} more in the printed report.
-              </p>
-            )}
-          </div>
+          </ul>
+          {showAllOverdue && data.overdue.length > 20 && (
+            <p className="mt-2 text-xs text-[#44557a]">and {data.overdue.length - 20} more in the PDF.</p>
+          )}
         </section>
       )}
 
-      <section className="mt-4 grid gap-4 lg:mt-5 lg:grid-cols-[1fr_1.2fr] lg:gap-5">
+      {shareMessage && (
+        <p role="status" className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-900">{shareMessage}</p>
+      )}
+      {readyFile && readyFile.signature === reportSignature ? (
+        <button type="button" onClick={() => void sendReadyFile()}
+          className="min-h-14 w-full rounded-full bg-[#8ce600] text-base font-extrabold lg:max-w-md">
+          PDF ready · Send it
+        </button>
+      ) : (
+        <button type="button" onClick={() => void handleShare()} disabled={isPreparing}
+          className="flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-[#8ce600] text-base font-extrabold shadow-[0_10px_24px_-14px_rgba(60,140,0,0.8)] disabled:opacity-60 lg:max-w-md">
+          <Share2 size={20} />
+          {isPreparing ? 'Preparing PDF…' : 'Share PDF report'}
+          <ChevronRight size={20} />
+        </button>
+      )}
+
+      <section className="mt-4 hidden gap-4 lg:mt-5 lg:grid lg:grid-cols-[1fr_1.2fr] lg:gap-5">
         <div className="space-y-4 lg:space-y-5">
           <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <div className="mb-4 flex items-center gap-3">

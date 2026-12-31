@@ -697,7 +697,6 @@ function App() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
   const [feedbackSignal, setFeedbackSignal] = useState(0)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const [aiSignal, setAiSignal] = useState(0)
   const notificationsRef = useRef<HTMLDivElement | null>(null)
     const [readNotificationIds, setReadNotificationIds] = useState<string[]>([])
   const [isOnline, setIsOnline] = useState(
@@ -2813,9 +2812,9 @@ function App() {
         </div>
       </header>
 
-      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
+      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' ? 'max-lg:invisible' : ''}`}>
+          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' ? 'max-lg:invisible' : ''}`}>
             <Building2 size={15} className="text-lime-700" />
             {selectedWorkspace.name}
           </p>
@@ -3324,7 +3323,6 @@ function App() {
               : undefined
           }
           onRetry={() => void retryLoadProjects()}
-          onAskAi={() => setAiSignal((n) => n + 1)}
         />
       ) : activePage === 'project-details' && selectedProject ? (
         <>
@@ -4041,6 +4039,14 @@ function App() {
         </main>
       ) : (
         <Reports
+  onSwitchWorkspace={
+    workspaces.length > 1
+      ? () => {
+          setSelectedWorkspace(null)
+          setWorkspaceStatus('choose')
+        }
+      : undefined
+  }
   tasks={tasks}
   projects={projects}
   updates={updates}
@@ -4060,7 +4066,7 @@ equipment={equipment}
 
       </div>
 
-      <AiAssistant raised={activePage === 'reports'} openSignal={aiSignal} hideOnPhone={activePage === 'projects'} key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
+      <AiAssistant key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
 
       <FeedbackButton
         openSignal={feedbackSignal}

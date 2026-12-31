@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Bot, Building2, ChevronDown, ChevronRight, ClipboardList, EllipsisVertical, FolderOpen, LayoutGrid, List, MapPin, Plus, Star, Users } from 'lucide-react'
+import { ArrowRight, Building2, ChevronDown, ChevronRight, ClipboardList, EllipsisVertical, FolderOpen, LayoutGrid, List, MapPin, Plus, Star, Users } from 'lucide-react'
 import type { Project } from './lib/projects'
 import { getPhotoUrls } from './lib/site-updates'
 import { useAssignedCounts } from './lib/use-assigned'
@@ -25,7 +25,6 @@ type Props = {
   onMakeCurrent: (projectId: string) => void
   onAdd?: () => void
   onRetry: () => void
-  onAskAi: () => void
 }
 
 function coverFor(id: string) {
@@ -226,20 +225,6 @@ export default function ProjectsPage(props: Props) {
         </div>
       )}
 
-      {props.projects.length > 0 && (
-        <button type="button" onClick={props.onAskAi} className="mt-3.5 flex w-full items-center gap-3 rounded-3xl border border-[#d8f3bc] bg-[#e9f9d8] p-3.5 text-left lg:hidden">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white">
-            <Bot size={28} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-bold">Ask SitePulse AI</span>
-            <span className="block text-sm text-[#44557a]">Get instant help with your projects.</span>
-          </span>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#c6ef9a]">
-            <ArrowRight size={20} />
-          </span>
-        </button>
-      )}
     </main>
   )
 }

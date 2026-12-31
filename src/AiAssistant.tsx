@@ -13,20 +13,11 @@ const examples = [
   'What needs attention?',
 ]
 
-export default function AiAssistant({ organizationId, projects, raised = false, openSignal = 0, hideOnPhone = false }: {
-  openSignal?: number
-  hideOnPhone?: boolean
-  raised?: boolean
+export default function AiAssistant({ organizationId, projects }: {
   organizationId: string
   projects: { id: string; name: string }[]
 }) {
   const [open, setOpen] = useState(false)
-  // A card on the page opens the assistant by raising openSignal.
-  const [seenSignal, setSeenSignal] = useState(openSignal)
-  if (openSignal !== seenSignal) {
-    setSeenSignal(openSignal)
-    setOpen(true)
-  }
   const [chosen, setChosen] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [question, setQuestion] = useState('')
@@ -67,8 +58,8 @@ export default function AiAssistant({ organizationId, projects, raised = false, 
     return (
                   <button type="button" onClick={() => setOpen(true)}
         aria-label="Ask Pulse"
-        // Floats above the bottom bar on phones. It sits higher where a page has its own bar.
-        className={`fixed right-4 z-20 h-12 items-center justify-center gap-2 rounded-full px-5 bg-lime-400 text-sm font-bold text-slate-950 shadow-xl ring-2 ring-white hover:bg-lime-300 lg:bottom-24 lg:right-6 lg:h-auto lg:py-3 lg:ring-0 ${raised ? 'bottom-40' : 'bottom-24'} ${hideOnPhone ? 'hidden lg:flex' : 'flex'}`}>
+        // Floats above the bottom bar on every page.
+        className={`fixed right-4 z-20 h-12 items-center justify-center gap-2 rounded-full px-5 bg-lime-400 text-sm font-bold text-slate-950 shadow-xl ring-2 ring-white hover:bg-lime-300 lg:bottom-24 lg:right-6 lg:h-auto lg:py-3 lg:ring-0 bottom-24 flex`}>
         <Bot size={20} />
         <span>Ask Pulse</span>
       </button>
