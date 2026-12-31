@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import AuthScreen from './AuthScreen'
 import LandingPage from './LandingPage'
 import DailyLog from './DailyLog'
+import ProjectsPage from './ProjectsPage'
 import ProjectDetails from './ProjectDetails'
 import Reports from './Reports'
 import LoadingSkeleton from './LoadingSkeleton'
@@ -696,6 +697,7 @@ function App() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
   const [feedbackSignal, setFeedbackSignal] = useState(0)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [aiSignal, setAiSignal] = useState(0)
   const notificationsRef = useRef<HTMLDivElement | null>(null)
     const [readNotificationIds, setReadNotificationIds] = useState<string[]>([])
   const [isOnline, setIsOnline] = useState(
@@ -2493,7 +2495,7 @@ function App() {
     ),
   ]
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
-    .slice(0, 2)
+    .slice(0, 5)
   const initials =
     (profileName.trim() || accountEmail.split('@')[0])
       .split(/\s+/)
@@ -2811,9 +2813,9 @@ function App() {
         </div>
       </header>
 
-      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
+      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm">
+          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' ? 'max-lg:invisible' : ''}`}>
             <Building2 size={15} className="text-lime-700" />
             {selectedWorkspace.name}
           </p>
@@ -3283,161 +3285,47 @@ function App() {
           </section>
         </main>
       ) : activePage === 'projects' ? (
-        <main className="mx-auto max-w-7xl px-4 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-10">
-          <section className="mb-6 flex flex-col justify-between gap-4 sm:mb-7 sm:flex-row sm:items-end">
-            <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#75806e] sm:tracking-[0.2em]">
-                {selectedWorkspace.name}
-              </p>
-              <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-[#172721] sm:text-4xl">
-                Projects
-              </h1>
-              <p className="mt-2 text-sm leading-6 text-[#667264] sm:text-base">
-                Manage your workspace projects and their progress.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 sm:gap-3">
-              <span className="inline-flex items-center gap-2 rounded-xl border border-[#dfe7d9] bg-[#fffefb] px-3 py-2.5 text-xs font-semibold text-[#586552] sm:px-4 sm:py-3 sm:text-sm">
-                <FolderOpen size={18} />
-                {projects.length} projects
-              </span>
-              {canManageWorkspace && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProjectFormError('')
-                    setIsProjectOpen(true)
-                  }}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#101a2a] px-3 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 sm:px-4 sm:py-3"
-                >
-                  <Plus size={18} />
-                  <span className="hidden sm:inline">Add project</span>
-                  <span className="sm:hidden">Add</span>
-                </button>
-              )}
-            </div>
-          </section>
-
-          {projectsStatus === 'loading' ? (
-            <section className="grid gap-5 lg:grid-cols-2">
-              {[1, 2].map((item) => (
-                <div
-                  key={item}
-                  className="animate-pulse rounded-3xl border border-[#e1e7dc] bg-[#fffefb] p-5 shadow-sm sm:p-7"
-                >
-                  <div className="h-6 w-1/2 rounded bg-[#e4e9df]" />
-                  <div className="mt-4 h-4 w-1/3 rounded bg-[#eef1e9]" />
-                  <div className="mt-8 h-3 rounded bg-[#eef1e9]" />
-                  <div className="mt-6 h-10 rounded bg-[#eef1e9]" />
-                </div>
-              ))}
-            </section>
-          ) : projectsStatus === 'error' ? (
-            <section className="rounded-3xl border border-red-200 bg-[#fffefb] p-6 shadow-sm">
-              <h2 className="font-bold">Could not load projects</h2>
-              <p className="mt-2 break-words text-sm leading-6 text-red-700">
-                {projectsError}
-              </p>
-              <button
-                type="button"
-                onClick={() => void retryLoadProjects()}
-                className="mt-4 rounded-xl bg-[#101a2a] px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800"
-              >
-                Try again
-              </button>
-            </section>
-          ) : projects.length === 0 ? (
-            <section className="rounded-3xl border border-dashed border-[#cbd6c5] bg-[#fffefb] p-6 text-center shadow-sm sm:p-10">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e9f1d7] text-[#587322] ring-1 ring-inset ring-[#dbe7ba]">
-                <FolderOpen size={25} />
-              </div>
-              <h2 className="mt-5 text-xl font-bold">No projects yet</h2>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
-                Create the first project for this workspace. It will be available
-                when you sign in again.
-              </p>
-              {canManageWorkspace && (
-                <button
-                  type="button"
-                  onClick={() => setIsProjectOpen(true)}
-                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-lime-400 px-4 py-3 font-bold text-slate-950 hover:bg-lime-300"
-                >
-                  <Plus size={18} />
-                  Create first project
-                </button>
-              )}
-            </section>
-          ) : (
-            <section className="grid gap-5 lg:grid-cols-2">
-              {projects.map((project) => {
-                const taskCount = tasks.filter(
-                  (task) => task.projectId === project.id,
-                ).length
-
-                return (
-                  <button
-                    key={project.id}
-                    type="button"
-                    onClick={() => openProject(project)}
-                    className="group w-full rounded-3xl border border-[#e1e7dc] bg-gradient-to-br from-[#fffefb] to-[#f0f5ec] p-4 text-left shadow-[0_12px_30px_-24px_rgba(16,26,42,0.4)] transition duration-200 hover:-translate-y-1 hover:border-[#9fb69d] hover:shadow-lg sm:p-7"
-                  >
-                    <span className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
-                      <span className="flex min-w-0 items-start gap-3 sm:gap-4">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e5eee3] text-[#45634c] ring-1 ring-inset ring-[#d8e5d5] sm:h-12 sm:w-12">
-                          <MapPin size={22} />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block break-words text-base font-bold leading-5 text-[#172721] sm:text-lg sm:leading-normal">
-                            {project.name}
-                          </span>
-                          <span className="mt-1 block break-words text-sm leading-5 text-[#818978]">
-                            {project.location || 'Location not added'}
-                          </span>
-                        </span>
-                      </span>
-                      <span
-                        className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${project.statusColor}`}
-                      >
-                        {project.status}
-                      </span>
-                    </span>
-
-                    <span className="mt-5 block sm:mt-6">
-                      <span className="mb-2 flex items-center justify-between text-xs sm:text-sm">
-                        <span className="font-medium text-[#687463]">
-                          Overall progress
-                        </span>
-                        <span className="font-bold text-[#172721]">
-                          {project.progress}%
-                        </span>
-                      </span>
-                      <span className="block h-2.5 overflow-hidden rounded-full bg-[#e8eee3]">
-                        <span
-                          className="block h-full rounded-full bg-[#93ad76]"
-                          style={{ width: `${project.progress}%` }}
-                        />
-                      </span>
-                    </span>
-
-                    <span className="mt-4 flex flex-wrap gap-2 border-t border-[#e6ebe1] pt-4 text-xs text-[#657263] sm:mt-5 sm:gap-3 sm:pt-5 sm:text-sm">
-                      <span className="inline-flex items-center gap-2 rounded-xl border border-[#e8eee4] bg-[#f4f6f0] px-2.5 py-1.5 sm:px-3 sm:py-2">
-                        <ClipboardList size={16} />
-                        {taskCount} tasks
-                      </span>
-                      <span className="inline-flex items-center gap-2 rounded-xl border border-[#e8eee4] bg-[#f4f6f0] px-2.5 py-1.5 sm:px-3 sm:py-2">
-                        <Users size={16} />
-                        {project.crew} crew
-                      </span>
-                    </span>
-                    <span className="mt-3 block text-sm font-semibold text-[#55704a] sm:mt-4">
-                      Open project details →
-                    </span>
-                  </button>
-                )
-              })}
-            </section>
-          )}
-        </main>
+        <ProjectsPage
+          organizationId={selectedWorkspace.id}
+          workspaceName={selectedWorkspace.name}
+          onSwitchWorkspace={
+            workspaces.length > 1
+              ? () => {
+                  setSelectedWorkspace(null)
+                  setWorkspaceStatus('choose')
+                }
+              : undefined
+          }
+          projects={projects}
+          status={projectsStatus}
+          error={projectsError}
+          taskCounts={tasks.reduce<Record<string, number>>((counts, task) => {
+            counts[task.projectId] = (counts[task.projectId] ?? 0) + 1
+            return counts
+          }, {})}
+          photoPaths={[...updates]
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+            .reduce<Record<string, string>>((paths, update) => {
+              if (update.photoPaths[0]) paths[update.projectId] = update.photoPaths[0]
+              return paths
+            }, {})}
+          currentId={featuredProject?.id}
+          onOpen={openProject}
+          onMakeCurrent={(id) => {
+            chooseFeaturedProject(id)
+            goToPage('today')
+          }}
+          onAdd={
+            canManageWorkspace
+              ? () => {
+                  setProjectFormError('')
+                  setIsProjectOpen(true)
+                }
+              : undefined
+          }
+          onRetry={() => void retryLoadProjects()}
+          onAskAi={() => setAiSignal((n) => n + 1)}
+        />
       ) : activePage === 'project-details' && selectedProject ? (
         <>
           <ProjectDetails
@@ -4172,7 +4060,7 @@ equipment={equipment}
 
       </div>
 
-      <AiAssistant raised={activePage === 'reports'} key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
+      <AiAssistant raised={activePage === 'reports'} openSignal={aiSignal} hideOnPhone={activePage === 'projects'} key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
 
       <FeedbackButton
         openSignal={feedbackSignal}

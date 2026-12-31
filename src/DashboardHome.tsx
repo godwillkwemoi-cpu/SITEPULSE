@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
 import { ArrowRight, Activity, CalendarDays, CheckCircle2, ChevronRight, ClipboardCheck, Clock, FileText, HardHat, MapPin, Users } from 'lucide-react'
-import { loadCrewAssignments, loadEquipmentAssignments } from './lib/assignments'
+import { useAssignedCounts } from './lib/use-assigned'
 import type { Project } from './lib/projects'
 import site from './assets/workspace-site.webp'
 
@@ -45,43 +44,6 @@ function updatedLabel(value: string) {
   const date = new Date(value)
   if (date.toDateString() === new Date().toDateString()) return 'Today'
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-}
-
-// Counts what is assigned to one project. The last count is kept for offline use.
-function useAssignedCounts(organizationId: string, projectId: string | undefined) {
-  const key = `sitepulse.cache.assigned.${organizationId}.${projectId ?? ''}`
-  const [loaded, setLoaded] = useState<{ key: string; crew: number; equipment: number } | null>(null)
-
-  useEffect(() => {
-    if (!projectId) return
-    let cancelled = false
-    Promise.all([
-      loadCrewAssignments(organizationId, projectId),
-      loadEquipmentAssignments(organizationId, projectId),
-    ])
-      .then(([crew, equipment]) => {
-        const counts = { crew: crew.length, equipment: equipment.length }
-        try {
-          localStorage.setItem(key, JSON.stringify(counts))
-        } catch {
-          // The counts still show for this visit.
-        }
-        if (!cancelled) setLoaded({ key, ...counts })
-      })
-      .catch(() => {
-        // Offline: the saved counts below are used.
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [organizationId, projectId, key])
-
-  if (loaded?.key === key) return loaded
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') as { crew: number; equipment: number } | null
-  } catch {
-    return null
-  }
 }
 
 const card = 'rounded-3xl border border-slate-200/70 bg-white shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)]'
