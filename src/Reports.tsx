@@ -1291,7 +1291,7 @@ function Reports({
       </section>
 
       {/* Stays above the phone's bottom menu; sits normally on a computer. */}
-      <div className="fixed inset-x-0 bottom-[4.25rem] z-20 border-t border-slate-200 bg-white px-4 py-2.5 lg:static lg:mb-4 lg:max-w-md lg:border-0 lg:bg-transparent lg:p-0">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 pb-[5.25rem] pt-2.5 lg:p-0 lg:static lg:mb-4 lg:max-w-md lg:border-0 lg:bg-transparent lg:p-0">
         {shareMessage && (
           <p role="status" className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-900">
             {shareMessage}

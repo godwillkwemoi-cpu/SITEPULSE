@@ -4,7 +4,8 @@ import { getPhotoUrls } from './lib/site-updates'
 // Photos live in a private bucket, so each one is shown through a short-lived link.
 const urlCache = new Map<string, { url: string; expires: number }>()
 
-function PhotoGrid({ paths }: { paths: string[] }) {
+// banner: two wide photos side by side, as on the Daily log cards.
+function PhotoGrid({ paths, banner = false }: { paths: string[]; banner?: boolean }) {
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState(false)
   const [openUrl, setOpenUrl] = useState<string | null>(null)
@@ -49,26 +50,29 @@ function PhotoGrid({ paths }: { paths: string[] }) {
 
   return (
     <>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {paths.map((path) =>
+      <div className={`mt-3 grid gap-2 ${banner ? (paths.length > 1 ? 'grid-cols-2' : 'grid-cols-1') : 'grid-cols-2 sm:grid-cols-4'}`}>
+        {(banner ? paths.slice(0, 2) : paths).map((path, index) =>
           urls[path] ? (
             <button
               key={path}
               type="button"
               onClick={() => setOpenUrl(urls[path])}
-              className="overflow-hidden rounded-lg border border-slate-200 bg-slate-100"
+              className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
             >
               <img
                 src={urls[path]}
                 alt="Site photo"
                 loading="lazy"
-                className="aspect-square w-full object-cover"
+                className={banner ? 'h-28 w-full object-cover' : 'aspect-square w-full object-cover'}
               />
+              {banner && index === 1 && paths.length > 2 && (
+                <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold text-white">+{paths.length - 2}</span>
+              )}
             </button>
           ) : (
             <div
               key={path}
-              className="flex aspect-square items-center justify-center rounded-lg bg-slate-100 px-2 text-center text-[11px] text-slate-500"
+              className={`flex ${banner ? 'h-28' : 'aspect-square'} items-center justify-center rounded-xl bg-slate-100 px-2 text-center text-[11px] text-slate-500`}
             >
               {failed ? 'Photo available when online' : 'Loading…'}
             </div>

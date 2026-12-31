@@ -13,18 +13,12 @@ const examples = [
   'What needs attention?',
 ]
 
-export default function AiAssistant({ organizationId, projects, openSignal = 0 }: {
-  openSignal?: number
+export default function AiAssistant({ organizationId, projects, raised = false }: {
+  raised?: boolean
   organizationId: string
   projects: { id: string; name: string }[]
 }) {
   const [open, setOpen] = useState(false)
-  // The phone menu opens this by raising openSignal.
-  const [seenSignal, setSeenSignal] = useState(openSignal)
-  if (openSignal !== seenSignal) {
-    setSeenSignal(openSignal)
-    setOpen(true)
-  }
   const [chosen, setChosen] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [question, setQuestion] = useState('')
@@ -65,8 +59,8 @@ export default function AiAssistant({ organizationId, projects, openSignal = 0 }
     return (
                   <button type="button" onClick={() => setOpen(true)}
         aria-label="Ask Pulse"
-        // On phones it opens from the dashboard card and the More menu.
-        className="fixed bottom-24 right-6 z-30 hidden items-center gap-2 rounded-full bg-lime-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-xl hover:bg-lime-300 lg:flex">
+        // Floats above the bottom bar on phones. It sits higher where a page has its own bar.
+        className={`fixed right-4 z-20 flex h-12 items-center justify-center gap-2 rounded-full px-5 bg-lime-400 text-sm font-bold text-slate-950 shadow-xl ring-2 ring-white hover:bg-lime-300 lg:bottom-24 lg:right-6 lg:h-auto lg:py-3 lg:ring-0 ${raised ? 'bottom-40' : 'bottom-24'}`}>
         <Bot size={20} />
         <span>Ask Pulse</span>
       </button>

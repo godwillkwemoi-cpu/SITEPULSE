@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BarChart3, Bot, CheckSquare, FileText, FolderOpen, HardHat, Home, Menu, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, CalendarDays, CheckSquare, FileText, FolderOpen, HardHat, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
 
 export type SheetAction = { label: string; Icon: keyof typeof sheetIcons; onSelect: () => void }
 
@@ -8,25 +8,33 @@ const sheetIcons = {
   update: FileText,
   project: FolderOpen,
   crew: HardHat,
-  ai: Bot,
   feedback: MessageSquare,
   account: UserRound,
 }
 
-type Tab = 'today' | 'projects' | 'reports' | 'more'
+type Tab = 'today' | 'projects' | 'reports' | 'daily-log'
 
 type Props = {
-  active: Tab
+  active: Tab | null
+  menuOpen: boolean
+  onCloseMenu: () => void
   addActions: SheetAction[]
   moreActions: SheetAction[]
-  onNavigate: (page: 'today' | 'projects' | 'reports') => void
+  onNavigate: (page: Tab) => void
 }
 
-export default function BottomNav({ active, addActions, moreActions, onNavigate }: Props) {
-  const [sheet, setSheet] = useState<'add' | 'more' | null>(null)
+export default function BottomNav({ active, menuOpen, onCloseMenu, addActions, moreActions, onNavigate }: Props) {
+  const [isAdding, setIsAdding] = useState(false)
+  // The menu is opened by the initials button in the top bar.
+  const sheet = menuOpen ? 'more' : isAdding ? 'add' : null
+
+  function closeSheet() {
+    setIsAdding(false)
+    onCloseMenu()
+  }
 
   function tab(id: Tab, label: string, Icon: LucideIcon, onClick: () => void) {
-    const isActive = sheet === 'more' ? id === 'more' : active === id
+    const isActive = active === id
     return (
       <button type="button" onClick={onClick} aria-current={isActive ? 'page' : undefined}
         className={`flex min-w-0 flex-1 flex-col items-center gap-1 pt-1 text-[11px] ${isActive ? 'font-bold text-[#2f9e00]' : 'text-[#5b6b8c]'}`}>
@@ -37,8 +45,8 @@ export default function BottomNav({ active, addActions, moreActions, onNavigate 
     )
   }
 
-  function go(page: 'today' | 'projects' | 'reports') {
-    setSheet(null)
+  function go(page: Tab) {
+    closeSheet()
     onNavigate(page)
   }
 
@@ -47,13 +55,13 @@ export default function BottomNav({ active, addActions, moreActions, onNavigate 
   return (
     <div className="lg:hidden">
       {sheet && (
-        <div className="fixed inset-0 z-30 flex items-end bg-slate-950/50" onClick={() => setSheet(null)}>
-          <div role="dialog" aria-modal="true" aria-label={sheet === 'add' ? 'Add new' : 'More'}
+        <div className="fixed inset-0 z-30 flex items-end bg-slate-950/50" onClick={closeSheet}>
+          <div role="dialog" aria-modal="true" aria-label={sheet === 'add' ? 'Add new' : 'Menu'}
             className="max-h-[80dvh] w-full overflow-y-auto rounded-t-3xl bg-white px-4 pb-28 pt-3" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto max-w-lg">
               <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-[#04142d]">{sheet === 'add' ? 'Add new' : 'More'}</h2>
-                <button type="button" aria-label="Close" onClick={() => setSheet(null)} className="rounded-full p-2 text-slate-500">
+                <h2 className="text-lg font-bold text-[#04142d]">{sheet === 'add' ? 'Add new' : 'Menu'}</h2>
+                <button type="button" aria-label="Close" onClick={closeSheet} className="rounded-full p-2 text-slate-500">
                   <X size={20} />
                 </button>
               </div>
@@ -62,7 +70,7 @@ export default function BottomNav({ active, addActions, moreActions, onNavigate 
                 return (
                   <button key={action.label} type="button"
                     onClick={() => {
-                      setSheet(null)
+                      closeSheet()
                       action.onSelect()
                     }}
                     className="flex w-full items-center gap-3 border-b border-slate-100 py-3 text-left font-semibold text-[#04142d] last:border-0">
@@ -78,20 +86,23 @@ export default function BottomNav({ active, addActions, moreActions, onNavigate 
         </div>
       )}
 
-      <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-30 rounded-t-3xl border-t border-slate-200 bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_-18px_rgba(4,20,45,0.5)]">
+      <nav aria-label="Mobile navigation" className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 rounded-[2rem] border border-slate-100 bg-white px-2 pb-1.5 pt-2 shadow-[0_8px_30px_-10px_rgba(4,20,45,0.35)]">
         <div className="mx-auto flex max-w-lg items-end">
-          {tab('today', 'Dashboard', Home, () => go('today'))}
+          {tab('today', 'Dashboard', CalendarDays, () => go('today'))}
           {tab('projects', 'Projects', FolderOpen, () => go('projects'))}
           <div className="flex w-20 shrink-0 justify-center">
             {addActions.length > 0 && (
-              <button type="button" aria-label="Add new" aria-expanded={sheet === 'add'} onClick={() => setSheet(sheet === 'add' ? null : 'add')}
+              <button type="button" aria-label="Add new" aria-expanded={sheet === 'add'} onClick={() => {
+                onCloseMenu()
+                setIsAdding(sheet !== 'add')
+              }}
                 className="-mt-8 flex h-15 w-15 items-center justify-center rounded-full bg-[#8ce600] text-[#04142d] shadow-lg ring-4 ring-white">
                 <Plus size={30} className={sheet === 'add' ? 'rotate-45' : ''} />
               </button>
             )}
           </div>
           {tab('reports', 'Reports', BarChart3, () => go('reports'))}
-          {tab('more', 'More', Menu, () => setSheet(sheet === 'more' ? null : 'more'))}
+          {tab('daily-log', 'Daily log', FileText, () => go('daily-log'))}
         </div>
       </nav>
     </div>

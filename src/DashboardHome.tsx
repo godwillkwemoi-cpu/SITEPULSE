@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Activity, Bot, CalendarDays, CheckCircle2, ChevronRight, ClipboardCheck, Clock, FileText, HardHat, MapPin, Users } from 'lucide-react'
+import { ArrowRight, Activity, CalendarDays, CheckCircle2, ChevronRight, ClipboardCheck, Clock, FileText, HardHat, MapPin, Users } from 'lucide-react'
 import { loadCrewAssignments, loadEquipmentAssignments } from './lib/assignments'
 import type { Project } from './lib/projects'
 import site from './assets/workspace-site.webp'
@@ -29,7 +29,6 @@ type Props = {
   onOpenProjects: () => void
   onOpenTasks: () => void
   onViewAll: () => void
-  onAskAi: () => void
 }
 
 function timeAgo(value: string) {
@@ -222,20 +221,6 @@ export default function DashboardHome(props: Props) {
         )}
       </section>
 
-      {project && (
-        <button type="button" onClick={props.onAskAi} className="flex w-full items-center gap-3 rounded-3xl border border-[#d8f3bc] bg-[#e9f9d8] p-4 text-left active:scale-[0.99]">
-          <span className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full bg-white text-[#04162e]">
-            <Bot size={30} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-bold">Ask SitePulse AI</span>
-            <span className="block text-sm text-[#44557a]">Get instant help with your site &amp; projects.</span>
-          </span>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#8ce600]">
-            <ChevronRight size={22} />
-          </span>
-        </button>
-      )}
     </div>
   )
 }

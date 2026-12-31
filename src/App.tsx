@@ -694,8 +694,8 @@ function App() {
   const [teamMembersReloadKey, setTeamMembersReloadKey] = useState(0)
   const [memberActionUserId, setMemberActionUserId] = useState<string | null>(null)
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
-  const [aiSignal, setAiSignal] = useState(0)
   const [feedbackSignal, setFeedbackSignal] = useState(0)
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
   const notificationsRef = useRef<HTMLDivElement | null>(null)
     const [readNotificationIds, setReadNotificationIds] = useState<string[]>([])
   const [isOnline, setIsOnline] = useState(
@@ -2516,9 +2516,7 @@ function App() {
   }
   const moreActions: SheetAction[] = [
     { label: 'Tasks', Icon: 'task', onSelect: () => goToPage('tasks') },
-    { label: 'Daily log', Icon: 'update', onSelect: () => goToPage('daily-log') },
     { label: 'Crew & equipment', Icon: 'crew', onSelect: () => openResourcesForm('crew') },
-    { label: 'Ask SitePulse AI', Icon: 'ai', onSelect: () => setAiSignal((n) => n + 1) },
     { label: 'Send feedback', Icon: 'feedback', onSelect: () => setFeedbackSignal((n) => n + 1) },
     { label: 'Account & settings', Icon: 'account', onSelect: () => goToPage('account') },
   ]
@@ -2594,7 +2592,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f3f6f8] pb-24 text-slate-900 lg:pb-8">
+    <div className="min-h-screen bg-[#f3f6f8] pb-24 text-slate-900 max-lg:pb-40 lg:pb-8">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-white/10 bg-gradient-to-b from-[#061b20] via-[#071d22] to-[#041619] px-5 py-6 text-white lg:flex">
         <button
           type="button"
@@ -2798,9 +2796,12 @@ function App() {
             </div>
             <button
               type="button"
-              aria-label="Open account"
-              title="Account"
-              onClick={() => goToPage('account')}
+              aria-label="Open menu"
+              title="Menu"
+              onClick={() => {
+                if (window.matchMedia('(max-width: 1023px)').matches) setIsMenuOpen(true)
+                else goToPage('account')
+              }}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-200 text-slate-700 hover:bg-lime-300"
             >
               <span className="text-sm font-extrabold lg:hidden">{initials}</span>
@@ -2810,7 +2811,7 @@ function App() {
         </div>
       </header>
 
-      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${activePage === 'today' && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
+      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm">
             <Building2 size={15} className="text-lime-700" />
@@ -2860,7 +2861,6 @@ function App() {
             onOpenProjects={() => goToPage('projects')}
             onOpenTasks={() => goToPage('tasks')}
             onViewAll={() => goToPage('daily-log')}
-            onAskAi={() => setAiSignal((n) => n + 1)}
           />
           <section className="mb-6 hidden flex-wrap lg:flex items-end justify-between gap-x-4 gap-y-3 sm:mb-7">
             <div>
@@ -3688,7 +3688,18 @@ function App() {
           </section>
         </>
       ) : activePage === 'daily-log' ? (
-       <DailyLog updates={updates} />
+       <DailyLog
+         updates={updates}
+         workspaceName={selectedWorkspace.name}
+         onSwitchWorkspace={
+           workspaces.length > 1
+             ? () => {
+                 setSelectedWorkspace(null)
+                 setWorkspaceStatus('choose')
+               }
+             : undefined
+         }
+       />
       ) : activePage === 'account' ? (
         <main className="mx-auto max-w-5xl px-4 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-10">
           <button
@@ -4161,7 +4172,7 @@ equipment={equipment}
 
       </div>
 
-      <AiAssistant openSignal={aiSignal} key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
+      <AiAssistant raised={activePage === 'reports'} key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
 
       <FeedbackButton
         openSignal={feedbackSignal}
@@ -4176,8 +4187,11 @@ equipment={equipment}
           activePage === 'today' ? 'today'
             : activePage === 'projects' || activePage === 'project-details' ? 'projects'
               : activePage === 'reports' ? 'reports'
-                : 'more'
+                : activePage === 'daily-log' ? 'daily-log'
+                  : null
         }
+        menuOpen={isMenuOpen}
+        onCloseMenu={() => setIsMenuOpen(false)}
         addActions={addActions}
         moreActions={moreActions}
         onNavigate={goToPage}
