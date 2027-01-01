@@ -23,7 +23,7 @@ function problemText(error: unknown) {
   const { code, message } = (error ?? {}) as { code?: string; message?: string }
   if (code === '42P01' || code === 'PGRST205') return 'Attendance is not set up yet. Run the attendance SQL in Supabase.'
   if (/failed to fetch|load failed|network/i.test(message ?? '')) return 'No connection. Showing what is saved on this phone.'
-  return message || 'Could not save attendance. Please try again.'
+  return message ? `Could not save: ${message}${code ? ` (${code})` : ''}` : 'Could not save attendance. Please try again.'
 }
 
 export default function AttendancePage(props: Props) {
@@ -57,12 +57,24 @@ export default function AttendancePage(props: Props) {
   async function mark(ids: string[], status: AttendanceStatus) {
     setError('')
     setBusy((current) => [...current, ...ids])
+    // Colour the buttons at once; put them back if the save is refused.
+    const before = { ...marks }
+    const after = { ...marks }
+    for (const id of ids) after[id] = status
+    setLoaded({ key, marks: after })
+    const saved: string[] = []
     try {
       for (const id of ids) {
         await markAttendance(organizationId, projectId, id, day, status)
-        setLoaded({ key, marks: cachedMarks(projectId, day) })
+        saved.push(id)
       }
     } catch (reason) {
+      const restored = { ...after }
+      for (const id of ids.filter((item) => !saved.includes(item))) {
+        if (before[id]) restored[id] = before[id]
+        else delete restored[id]
+      }
+      setLoaded({ key, marks: restored })
       setError(problemText(reason))
     } finally {
       setBusy((current) => current.filter((id) => !ids.includes(id)))
@@ -132,7 +144,12 @@ export default function AttendancePage(props: Props) {
         </div>
       </section>
 
-      {error && <p role="alert" className="mt-3 break-words rounded-2xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && (
+        <button type="button" role="alert" onClick={() => setError('')} className="fixed inset-x-3 top-20 z-50 mx-auto max-w-md break-words rounded-2xl border border-red-200 bg-red-50 p-3 text-left text-sm text-red-700 shadow-xl">
+          {error} <span className="font-bold">Tap to close.</span>
+        </button>
+      )}
+      {!canEdit && <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">View only. Your role in this workspace cannot mark attendance.</p>}
 
       {props.projects.length === 0 ? (
         <p className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-5 text-sm text-[#44557a]">Create a project first.</p>
