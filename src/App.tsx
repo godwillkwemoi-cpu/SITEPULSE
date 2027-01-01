@@ -17,6 +17,7 @@ import FeedbackButton from './FeedbackButton'
 import AiImprove from './AiImprove'
 import AiAssistant from './AiAssistant'
 import NewYear from './NewYear'
+import ResourcesModal from './ResourcesModal'
 import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
 import { createProject, loadProjects, updateProjectProgress, type Project } from './lib/projects'
 import {
@@ -4098,175 +4099,35 @@ equipment={equipment}
       />
 
       {isResourcesOpen && (
-        <div
-          className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-3 sm:items-center sm:p-4"
-          onClick={() => !isSavingResource && setIsResourcesOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="resources-title"
-            className="max-h-[calc(100dvh-1.5rem)] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:max-h-[90vh] sm:p-6"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3 sm:mb-5">
-              <div>
-                <p className="max-w-[60vw] truncate text-xs font-bold uppercase tracking-wide text-lime-800 sm:max-w-none">
-                  {selectedWorkspace.name}
-                </p>
-                <h2 id="resources-title" className="mt-1 text-lg font-bold sm:text-xl">
-                  Crew & equipment
-                </h2>
-              </div>
-              <button
-                type="button"
-                disabled={isSavingResource}
-                onClick={() => setIsResourcesOpen(false)}
-                className="min-h-11 shrink-0 rounded-lg px-3 py-2 text-slate-500 hover:bg-slate-100"
-              >
-                Close
-              </button>
-            </div>
-
-            <div className="mb-4 grid grid-cols-2 rounded-xl bg-slate-100 p-1 sm:mb-5">
-              <button
-                type="button"
-                onClick={() => { setResourceTab('crew'); setResourcesError('') }}
-                className={`min-h-11 rounded-lg px-2 py-2 text-sm font-semibold sm:px-3 ${resourceTab === 'crew' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
-              >
-                Crew ({crewMembers.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => { setResourceTab('equipment'); setResourcesError('') }}
-                className={`min-h-11 rounded-lg px-2 py-2 text-sm font-semibold sm:px-3 ${resourceTab === 'equipment' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
-              >
-                Equipment ({equipment.length})
-              </button>
-            </div>
-
-            {resourcesError && (
-              <p role="alert" className="mb-4 break-words rounded-xl bg-red-50 p-3 text-sm text-red-700">
-                {resourcesError}
-              </p>
-            )}
-
-            {resourcesLoading ? (
-              <div className="animate-pulse space-y-3 py-4">
-                <div className="h-11 rounded-xl bg-slate-100" />
-                <div className="h-11 rounded-xl bg-slate-100" />
-              </div>
-            ) : resourceTab === 'crew' ? (
-              <>
-                {canManageResources ? (
-                  <form onSubmit={saveCrewMember} className="space-y-4">
-                    <label className="block text-sm font-medium">
-                      Full name
-                      <input required maxLength={160} value={crewName} onChange={(event) => setCrewName(event.target.value)} placeholder="e.g. Amina Otieno" className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 p-3 font-normal text-base sm:text-sm" />
-                    </label>
-                    <label className="block text-sm font-medium">
-                      Role
-                      <input required maxLength={100} value={crewRole} onChange={(event) => setCrewRole(event.target.value)} placeholder="e.g. Site supervisor" className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 p-3 font-normal text-base sm:text-sm" />
-                    </label>
-                    <label className="block text-sm font-medium">
-                      Phone (optional)
-                      <input type="tel" value={crewPhone} onChange={(event) => setCrewPhone(event.target.value)} placeholder="Phone number" className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 p-3 font-normal text-base sm:text-sm" />
-                    </label>
-                    <button type="submit" disabled={isSavingResource} className="min-h-11 w-full rounded-xl bg-lime-400 px-4 py-3 font-bold text-slate-950 hover:bg-lime-300 disabled:opacity-60">
-                      {isSavingResource ? 'Saving…' : 'Add crew member'}
-                    </button>
-                  </form>
-                ) : (
-                  <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Read-only roster. Only workspace owners and admins can manage crew records.</p>
-                )}
-                <div className="mt-6 space-y-3">
-                  {crewMembers.length === 0 ? (
-                    <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                      {canManageResources
-                        ? 'No crew members yet. Add the first member above.'
-                        : 'No crew members have been added to this workspace yet.'}
-                    </p>
-                  ) : crewMembers.map((member) => (
-                    <div key={member.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold">{member.full_name}</p>
-                        <p className="mt-1 text-sm text-slate-500">{member.role}{member.phone ? ` · ${member.phone}` : ''}</p>
-                      </div>
-                      <div className="flex w-full items-center gap-2 sm:w-auto">
-                        {canManageResources ? (
-                          <>
-                            <select aria-label={`Status for ${member.full_name}`} value={member.status} onChange={(event) => void changeCrewStatus(member, event.target.value as CrewStatus)} className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm sm:flex-initial">
-                              <option value="active">Active</option>
-                              <option value="inactive">Inactive</option>
-                            </select>
-                            <button type="button" aria-label={`Delete ${member.full_name}`} onClick={() => void removeCrewMember(member)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={17} /></button>
-                          </>
-                        ) : (
-                          <span className="rounded-lg bg-slate-100 px-2 py-2 text-xs font-semibold capitalize text-slate-600">{member.status}</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <>
-                {canManageResources ? (
-                  <form onSubmit={saveEquipmentRecord} className="space-y-4">
-                    <label className="block text-sm font-medium">
-                      Equipment name
-                      <input required maxLength={160} value={equipmentName} onChange={(event) => setEquipmentName(event.target.value)} placeholder="e.g. Excavator" className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 p-3 font-normal text-base sm:text-sm" />
-                    </label>
-                    <label className="block text-sm font-medium">
-                      Type
-                      <input required maxLength={100} value={equipmentType} onChange={(event) => setEquipmentType(event.target.value)} placeholder="e.g. Earthmoving" className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 p-3 font-normal text-base sm:text-sm" />
-                    </label>
-                    <label className="block text-sm font-medium">
-                      Asset tag (optional)
-                      <input value={equipmentAssetTag} onChange={(event) => setEquipmentAssetTag(event.target.value)} placeholder="e.g. EX-014" className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 p-3 font-normal text-base sm:text-sm" />
-                    </label>
-                    <button type="submit" disabled={isSavingResource} className="min-h-11 w-full rounded-xl bg-lime-400 px-4 py-3 font-bold text-slate-950 hover:bg-lime-300 disabled:opacity-60">
-                      {isSavingResource ? 'Saving…' : 'Add equipment'}
-                    </button>
-                  </form>
-                ) : (
-                  <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Read-only register. Only workspace owners and admins can manage equipment.</p>
-                )}
-                <div className="mt-6 space-y-3">
-                  {equipment.length === 0 ? (
-                    <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                      {canManageResources
-                        ? 'No equipment records yet. Add the first item above.'
-                        : 'No equipment records have been added to this workspace yet.'}
-                    </p>
-                  ) : equipment.map((item) => (
-                    <div key={item.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold">{item.name}</p>
-                        <p className="mt-1 text-sm text-slate-500">{item.equipment_type}{item.asset_tag ? ` · ${item.asset_tag}` : ''}</p>
-                      </div>
-                      <div className="flex w-full items-center gap-2 sm:w-auto">
-                        {canManageResources ? (
-                          <>
-                            <select aria-label={`Status for ${item.name}`} value={item.status} onChange={(event) => void changeEquipmentStatus(item, event.target.value as EquipmentStatus)} className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm sm:flex-initial">
-                              <option value="available">Available</option>
-                              <option value="in_use">In use</option>
-                              <option value="maintenance">Maintenance</option>
-                              <option value="retired">Retired</option>
-                            </select>
-                            <button type="button" aria-label={`Delete ${item.name}`} onClick={() => void removeEquipment(item)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={17} /></button>
-                          </>
-                        ) : (
-                          <span className="rounded-lg bg-slate-100 px-2 py-2 text-xs font-semibold capitalize text-slate-600">{item.status.replace('_', ' ')}</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <ResourcesModal
+          tab={resourceTab}
+          onTabChange={(tab) => { setResourceTab(tab); setResourcesError('') }}
+          onClose={() => setIsResourcesOpen(false)}
+          canManage={canManageResources}
+          isLoading={resourcesLoading}
+          isSaving={isSavingResource}
+          error={resourcesError}
+          crew={crewMembers}
+          equipment={equipment}
+          crewName={crewName}
+          setCrewName={setCrewName}
+          crewRole={crewRole}
+          setCrewRole={setCrewRole}
+          crewPhone={crewPhone}
+          setCrewPhone={setCrewPhone}
+          onAddCrew={(event) => void saveCrewMember(event)}
+          onCrewStatus={(member, status) => void changeCrewStatus(member, status)}
+          onRemoveCrew={(member) => void removeCrewMember(member)}
+          equipmentName={equipmentName}
+          setEquipmentName={setEquipmentName}
+          equipmentType={equipmentType}
+          setEquipmentType={setEquipmentType}
+          assetTag={equipmentAssetTag}
+          setAssetTag={setEquipmentAssetTag}
+          onAddEquipment={(event) => void saveEquipmentRecord(event)}
+          onEquipmentStatus={(item, status) => void changeEquipmentStatus(item, status)}
+          onRemoveEquipment={(item) => void removeEquipment(item)}
+        />
       )}
 
       {editingTask && (
