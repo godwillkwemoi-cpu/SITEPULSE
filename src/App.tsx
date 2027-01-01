@@ -657,6 +657,7 @@ function App() {
   const [updateType, setUpdateType] = useState('progress')
     const [updateProjectId, setUpdateProjectId] = useState('')
   const [updatePhotos, setUpdatePhotos] = useState<File[]>([])
+  const cameraInput = useRef<HTMLInputElement>(null)
 
   const [crewMembers, setCrewMembers] = useState<CrewMember[]>([])
   const [equipment, setEquipment] = useState<EquipmentRecord[]>([])
@@ -1639,7 +1640,15 @@ function App() {
     setSiteUpdateError('')
     setUpdateProjectId((activePage === 'today' || activePage === 'tasks' ? featuredProject?.id : selectedProject?.id ?? projects[0]?.id) ?? '')
     setUpdatePhotos([])
+    setUpdateText((text) => (text === 'Site photo' ? '' : text))
     setIsUpdateOpen(true)
+  }
+
+  // A photo straight from the camera opens a site update that is ready to save.
+  function startPhotoUpdate(photo: File) {
+    openUpdateForm()
+    setUpdatePhotos([photo])
+    setUpdateText((text) => text || 'Site photo')
   }
 
   async function advanceTaskStatus(taskToAdvance: Task) {
@@ -2535,6 +2544,7 @@ function App() {
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
     .slice(0, 5)
   const addActions: SheetAction[] = []
+  if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Take a site photo', Icon: 'camera', onSelect: () => cameraInput.current?.click() })
   if (canEditTasks && projects.length > 0) addActions.push({ label: 'New task', Icon: 'task', onSelect: openTaskForm })
   if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Site update', Icon: 'update', onSelect: openUpdateForm })
   if (canManageWorkspace) {
@@ -4490,9 +4500,23 @@ equipment={equipment}
         </div>
       )}
 
+      <input
+        ref={cameraInput}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        aria-label="Take a site photo"
+        className="hidden"
+        onChange={(event) => {
+          const photo = event.target.files?.[0]
+          event.target.value = ''
+          if (photo) startPhotoUpdate(photo)
+        }}
+      />
+
       {isUpdateOpen && (
         <div
-          className="fixed inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-3 sm:p-4"
+          className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-3 sm:p-4"
           onClick={() => !isSavingUpdate && setIsUpdateOpen(false)}
         >
           <div

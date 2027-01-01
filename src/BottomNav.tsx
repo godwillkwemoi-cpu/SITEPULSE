@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { BarChart3, CheckSquare, ClipboardCheck, FileText, FolderOpen, HardHat, House, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, Camera, CheckSquare, ClipboardCheck, FileText, FolderOpen, HardHat, House, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
 
 export type SheetAction = { label: string; Icon: keyof typeof sheetIcons; onSelect: () => void }
 
 const sheetIcons = {
+  camera: Camera,
   task: CheckSquare,
   update: FileText,
   project: FolderOpen,
@@ -75,7 +76,7 @@ export default function BottomNav({ active, menuOpen, onCloseMenu, addActions, m
                       action.onSelect()
                     }}
                     className="flex w-full items-center gap-3 border-b border-slate-100 py-3 text-left font-semibold text-[#04142d] last:border-0">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#e4fbcb] text-[#2f9e00]">
+                    <span className={`flex h-10 w-10 items-center justify-center rounded-full ${action.Icon === 'camera' ? 'bg-[#8ce600] text-[#04142d]' : 'bg-[#e4fbcb] text-[#2f9e00]'}`}>
                       <Icon size={20} />
                     </span>
                     {action.label}
