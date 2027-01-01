@@ -1,5 +1,5 @@
 // SITEPULSE service worker: opens offline, stays fresh when online.
-const CACHE = 'sitepulse-v17' // bump this if you ever need to force a reset
+const CACHE = 'sitepulse-v18' // bump this if you ever need to force a reset
 const SHELL = ['/', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -68,7 +68,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     // Files opened directly (images, PDFs) must never fall back to the app page.
     const isFile = /\.[a-z0-9]+$/i.test(url.pathname)
-    event.respondWith(networkFirst(request, isFile ? undefined : '/', isFile ? 10000 : 3000))
+    event.respondWith(networkFirst(request, isFile ? undefined : '/', isFile ? 10000 : 1500))
     return
   }
 

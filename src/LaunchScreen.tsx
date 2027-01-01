@@ -5,6 +5,9 @@ import site from './assets/launch-site.jpg'
 
 const SHOWN = 'sitepulse.launched'
 
+// Without internet there is nothing to wait for, so the screen leaves sooner.
+const SHOW_MS = navigator.onLine ? 2200 : 500
+
 // Only for the installed app, and only once each time it is opened.
 const shouldShow = (() => {
   const installed =
@@ -19,11 +22,11 @@ export default function LaunchScreen() {
 
   useEffect(() => {
     if (!shouldShow) return
-    const fade = window.setTimeout(() => setStage('fade'), 2200)
+    const fade = window.setTimeout(() => setStage('fade'), SHOW_MS)
     const done = window.setTimeout(() => {
       sessionStorage.setItem(SHOWN, '1')
       setStage('done')
-    }, 2600)
+    }, SHOW_MS + 400)
     return () => {
       window.clearTimeout(fade)
       window.clearTimeout(done)
@@ -59,7 +62,7 @@ export default function LaunchScreen() {
         <img src={emblem} alt="" className="h-[22dvh] max-h-56" />
         <img src={wordmark} alt="SitePulse. Build. Track. Deliver." className="mt-5 w-full max-w-sm" />
         <div className="mt-9 h-2 w-3/4 max-w-xs overflow-hidden rounded-full bg-white/20">
-          <div className="h-full rounded-full bg-[#8ce600]" style={{ animation: 'sp-load 2.2s ease-out forwards' }} />
+          <div className="h-full rounded-full bg-[#8ce600]" style={{ animation: `sp-load ${SHOW_MS}ms ease-out forwards` }} />
         </div>
         <p className="mt-4 text-base text-slate-300">Loading...</p>
       </div>

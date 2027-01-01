@@ -828,6 +828,16 @@ function App() {
     let mounted = true
 
     async function loadSession() {
+      // Open straight away with the saved login. Checking it with the server
+      // can take 30 seconds without internet, so that happens behind the screen.
+      const saved = readStoredUser()
+      if (saved) {
+        setAccountEmail(saved.email)
+        setCurrentUserId(saved.id)
+        setProfileName(saved.name)
+        setAuthStatus('signed-in')
+      }
+
       const { data, error } = await supabase.auth.getSession()
 
       if (!mounted) return
@@ -971,7 +981,8 @@ function App() {
       }
 
       // Show the saved workspace straight away, then refresh from the network behind it.
-      openFromCache()
+      const shownFromCache = openFromCache()
+      if (shownFromCache && !navigator.onLine) return
 
       const { data: membershipRows, error: membershipError } = await supabase
         .from('organization_members')
@@ -981,7 +992,7 @@ function App() {
       if (cancelled) return
 
             if (membershipError) {
-        if (openFromCache()) return
+        if (shownFromCache || openFromCache()) return
         setWorkspaceError(membershipError.message)
         setWorkspaceStatus('error')
         return
@@ -1011,7 +1022,7 @@ function App() {
       if (cancelled) return
 
             if (organizationError) {
-        if (openFromCache()) return
+        if (shownFromCache || openFromCache()) return
         setWorkspaceError(organizationError.message)
         setWorkspaceStatus('error')
         return
@@ -1048,10 +1059,15 @@ function App() {
       if (loadedWorkspaces.length === 1) {
         setSelectedWorkspace(loadedWorkspaces[0])
         setWorkspaceStatus('ready')
-      } else {
-        setSelectedWorkspace(null)
-        setWorkspaceStatus('choose')
+        return
       }
+
+      // Keep the workspace the person already picked while this was loading.
+      setSelectedWorkspace((current) => {
+        const kept = loadedWorkspaces.find((item) => item.id === current?.id) ?? null
+        setWorkspaceStatus(kept ? 'ready' : 'choose')
+        return kept
+      })
     }
 
     void loadWorkspaces()
@@ -1276,7 +1292,14 @@ function App() {
     let cancelled = false
 
     async function fetchResources() {
-      setResourcesLoading(true)
+      // Show the saved lists at once; the server copy replaces them when it arrives.
+      const savedCrew = readCache<CrewMember[]>(`crew.${organizationId}`)
+      const savedEquipment = readCache<EquipmentRecord[]>(`equipment.${organizationId}`)
+      if (savedCrew && savedEquipment) {
+        setCrewMembers(savedCrew)
+        setEquipment(savedEquipment)
+      }
+      setResourcesLoading(!savedCrew || !savedEquipment)
       setResourcesError('')
 
       try {
