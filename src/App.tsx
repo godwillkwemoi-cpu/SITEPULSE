@@ -16,6 +16,7 @@ import siteArt from './assets/workspace-site.webp'
 import FeedbackButton from './FeedbackButton'
 import AiImprove from './AiImprove'
 import AiAssistant from './AiAssistant'
+import NewYear from './NewYear'
 import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
 import { createProject, loadProjects, updateProjectProgress, type Project } from './lib/projects'
 import {
@@ -4070,6 +4071,8 @@ equipment={equipment}
       </div>
 
       <AiAssistant key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
+
+      <NewYear name={profileName} />
 
       <FeedbackButton
         openSignal={feedbackSignal}
