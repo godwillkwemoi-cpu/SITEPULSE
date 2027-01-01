@@ -135,6 +135,7 @@ type Task = {
   projectId: string
   projectName: string
   createdAt?: string
+  assignedTo?: string | null
 }
 
 type SiteUpdate = {
@@ -172,6 +173,7 @@ function fromSupabaseTask(task: SupabaseTask, projectName: string): Task {
     status,
     scheduledFor: task.scheduled_for,
     createdAt: task.created_at,
+    assignedTo: task.assigned_to ?? null,
     icon: 'clipboard',
     projectId: task.project_id,
     projectName,
@@ -630,6 +632,8 @@ function App() {
   const [editTaskTitle, setEditTaskTitle] = useState('')
   const [editTaskDescription, setEditTaskDescription] = useState('')
   const [editTaskScheduledFor, setEditTaskScheduledFor] = useState('')
+  const [editTaskAssignee, setEditTaskAssignee] = useState('')
+  const [taskAssignee, setTaskAssignee] = useState('')
   const [isSavingTaskEdit, setIsSavingTaskEdit] = useState(false)
   const [taskDateFilter, setTaskDateFilter] = useState<TaskDateFilter>('all')
   const [isSavingTask, setIsSavingTask] = useState(false)
@@ -1697,6 +1701,7 @@ function App() {
         title,
         description,
         scheduledFor: taskScheduledFor || null,
+        assignedTo: crewMembers.some((member) => member.id === taskAssignee) ? taskAssignee : null,
       })
 
       setTasks((currentTasks) => [
@@ -1706,6 +1711,7 @@ function App() {
       setTaskTitle('')
       setTaskDetail('')
       setTaskScheduledFor('')
+      setTaskAssignee('')
       setIsTaskOpen(false)
     } catch (error) {
       setTaskError(
@@ -1725,6 +1731,7 @@ function App() {
     setEditTaskTitle(task.title)
     setEditTaskDescription(task.detail)
     setEditTaskScheduledFor(task.scheduledFor ?? '')
+    setEditTaskAssignee(task.assignedTo ?? '')
   }
 
   async function saveTaskEdit(event: FormEvent<HTMLFormElement>) {
@@ -1748,6 +1755,8 @@ function App() {
         title,
         description,
         scheduledFor: editTaskScheduledFor || null,
+        assignedTo:
+          editTaskAssignee === (taskToUpdate.assignedTo ?? '') ? undefined : editTaskAssignee || null,
       })
       setTasks((currentTasks) =>
         currentTasks.map((task) =>
@@ -2503,6 +2512,7 @@ function App() {
     (notification) => !readNotificationIds.includes(notification.id),
   ).length
   // The dashboard shows only the featured project's work.
+  const assigneeNameFor = (id?: string | null) => crewMembers.find((member) => member.id === id)?.full_name
   const dashboardTasks = tasks.filter((task) => task.projectId === featuredProject?.id)
   const dashboardUpdates = updates.filter((update) => update.projectId === featuredProject?.id)
   const tasksTodayCount = dashboardTasks.filter(
@@ -2903,7 +2913,7 @@ function App() {
           projects={projects}
           projectId={featuredProject?.id ?? ''}
           onProjectChange={chooseFeaturedProject}
-          tasks={dashboardTasks}
+          tasks={dashboardTasks.map((task) => ({ ...task, assigneeName: assigneeNameFor(task.assignedTo) }))}
           today={todayForTasks}
           filter={taskDateFilter}
           onFilterChange={setTaskDateFilter}
@@ -4116,7 +4126,7 @@ function App() {
         }
       : undefined
   }
-  tasks={tasks}
+  tasks={tasks.map((task) => ({ ...task, assigneeName: assigneeNameFor(task.assignedTo) }))}
   projects={projects}
   updates={updates}
   workspaceName={selectedWorkspace.name}
@@ -4249,6 +4259,21 @@ equipment={equipment}
                 />
               </label>
               <label className="block text-sm font-medium">
+                Assign to (optional)
+                <select
+                  value={editTaskAssignee}
+                  onChange={(event) => setEditTaskAssignee(event.target.value)}
+                  className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal text-base sm:text-sm"
+                >
+                  <option value="">Nobody yet</option>
+                  {crewMembers
+                    .filter((member) => member.status === 'active' || member.id === editTaskAssignee)
+                    .map((member) => (
+                      <option key={member.id} value={member.id}>{member.full_name} · {member.role}</option>
+                    ))}
+                </select>
+              </label>
+              <label className="block text-sm font-medium">
                 Planned date (optional)
                 <input
                   type="date"
@@ -4348,6 +4373,21 @@ equipment={equipment}
                     placeholder="e.g. Section A · Chainage 0+500"
                     className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 p-3 font-normal text-base sm:text-sm"
                   />
+                </label>
+                <label className="block text-sm font-medium">
+                  Assign to (optional)
+                  <select
+                    value={taskAssignee}
+                    onChange={(event) => setTaskAssignee(event.target.value)}
+                    className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal text-base sm:text-sm"
+                  >
+                    <option value="">Nobody yet</option>
+                    {crewMembers
+                      .filter((member) => member.status === 'active' || member.id === taskAssignee)
+                      .map((member) => (
+                        <option key={member.id} value={member.id}>{member.full_name} · {member.role}</option>
+                      ))}
+                  </select>
                 </label>
                 <label className="block text-sm font-medium">
                   Planned date (optional)

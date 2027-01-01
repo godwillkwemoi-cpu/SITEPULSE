@@ -1,4 +1,4 @@
-import { ArrowRight, BarChart3, Building2, CalendarDays, ChevronDown, CircleCheck, ClipboardCheck, ClipboardList, Clock3, Plus, TriangleAlert } from 'lucide-react'
+import { ArrowRight, BarChart3, Building2, CalendarDays, ChevronDown, CircleCheck, ClipboardCheck, ClipboardList, Clock3, Plus, TriangleAlert, UserRound } from 'lucide-react'
 import siteArt from './assets/launch-site.jpg'
 
 export type TasksFilter = 'all' | 'today' | 'overdue' | 'upcoming' | 'unscheduled'
@@ -9,6 +9,7 @@ export type TaskRow = {
   projectName: string
   status: 'Planned' | 'In progress' | 'Complete'
   scheduledFor: string | null
+  assigneeName?: string
 }
 
 type Props<T extends TaskRow> = {
@@ -171,6 +172,11 @@ export default function TasksPage<T extends TaskRow>(props: Props<T>) {
                     <span className="mt-1 flex items-center gap-2 text-xs text-[#44557a]">
                       <CalendarDays size={14} className="shrink-0" />{dateLabel(task.scheduledFor, today)}
                     </span>
+                    {task.assigneeName && (
+                      <span className="mt-1 flex items-center gap-2 text-xs font-bold text-[#04142d]">
+                        <UserRound size={14} className="shrink-0" /><span className="truncate">{task.assigneeName}</span>
+                      </span>
+                    )}
                   </button>
                   <button type="button" disabled={!canEdit} onClick={() => props.onAdvance(task)} aria-label={`${task.title}: ${task.status}. Change status`} className={`min-h-10 shrink-0 self-start rounded-full px-3 text-xs font-extrabold ${badge}`}>
                     {badgeText}

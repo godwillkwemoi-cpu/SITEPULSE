@@ -12,6 +12,7 @@ export type Task = {
   status: TaskStatus
   scheduled_for: string | null
   created_at: string
+  assigned_to?: string | null
 }
 
 type CreateTaskInput = {
@@ -20,6 +21,7 @@ type CreateTaskInput = {
   title: string
   description: string
   scheduledFor?: string | null
+  assignedTo?: string | null
 }
 
 const taskColumns =
@@ -32,17 +34,24 @@ export async function loadTasks(organizationId: string): Promise<Task[]> {
 
   await flushOutbox()
 
-  const { data, error } = await supabase
-    .from('tasks')
-    .select(taskColumns)
-    .eq('organization_id', organizationId)
-    .order('created_at', { ascending: false })
+  const query = (columns: string) =>
+    supabase
+      .from('tasks')
+      .select(columns)
+      .eq('organization_id', organizationId)
+      .order('created_at', { ascending: false })
+
+  let { data, error } = await query(`${taskColumns}, assigned_to`)
+  // Before the assignment SQL has been run the column does not exist yet.
+  if (error && (error.code === '42703' || /assigned_to/.test(error.message))) {
+    ;({ data, error } = await query(taskColumns))
+  }
 
   if (error) {
     throw error
   }
 
-  return withPending((data ?? []) as Task[], 'tasks', organizationId, (row) => row as unknown as Task)
+  return withPending((data ?? []) as unknown as Task[], 'tasks', organizationId, (row) => row as unknown as Task)
 }
 
 export async function createTask(input: CreateTaskInput): Promise<Task> {
@@ -70,6 +79,7 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
     status: 'planned' as const,
     scheduled_for: input.scheduledFor || null,
     created_at: new Date().toISOString(),
+    ...(input.assignedTo ? { assigned_to: input.assignedTo } : {}),
   }
 
   const saved = await save({ kind: 'insert', table: 'tasks', row })
@@ -113,6 +123,7 @@ export async function updateTaskDetails(input: {
   title: string
   description: string
   scheduledFor: string | null
+  assignedTo?: string | null
 }): Promise<Task> {
   const title = input.title.trim()
   const description = input.description.trim()
@@ -133,5 +144,6 @@ export async function updateTaskDetails(input: {
     title,
     description,
     scheduled_for: input.scheduledFor?.trim() || null,
+    ...(input.assignedTo !== undefined ? { assigned_to: input.assignedTo } : {}),
   })
 }

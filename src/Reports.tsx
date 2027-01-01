@@ -32,6 +32,7 @@ type ReportTask = {
   projectId: string
   projectName: string
   scheduledFor: string | null
+  assigneeName?: string
 }
 
 type ReportProject = {
@@ -660,15 +661,19 @@ function buildReportPdf(args: {
   if (data.tasks.length === 0) {
     write('No tasks recorded for this period.', { color: MUTED })
   } else {
+    const assigned = data.tasks.some((task) => task.assigneeName)
     runTable(
-      ['Task', 'Project', 'Planned', 'Status'],
+      ['Task', 'Project', ...(assigned ? ['Assigned to'] : []), 'Planned', 'Status'],
       data.tasks.map((task) => [
         task.title,
         task.projectName,
+        ...(assigned ? [task.assigneeName ?? '-'] : []),
         task.scheduledFor ? formatDay(task.scheduledFor) : 'Not scheduled',
         taskStatusLabel(task, today),
       ]),
-      { statusColumn: 3, columnWidths: { 1: 120, 2: 80, 3: 70 } },
+      assigned
+        ? { statusColumn: 4, columnWidths: { 1: 95, 2: 95, 3: 75, 4: 65 } }
+        : { statusColumn: 3, columnWidths: { 1: 120, 2: 80, 3: 70 } },
     )
   }
 
