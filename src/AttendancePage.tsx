@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Building2, CalendarDays, Check, ChevronDown, CircleCheck, ClipboardList, Users, X } from 'lucide-react'
+import { Building2, CalendarDays, Check, ChevronDown, CircleCheck, ClipboardList, UserPlus, Users, X } from 'lucide-react'
 import siteArt from './assets/launch-site.jpg'
 import { cachedMarks, loadMarks, markAttendance, type AttendanceStatus, type Marks } from './lib/attendance'
 
@@ -151,13 +151,19 @@ export default function AttendancePage(props: Props) {
       )}
       {!canEdit && <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">View only. Your role in this workspace cannot mark attendance.</p>}
 
+      {props.canManageCrew && crew.length > 0 && (
+        <button type="button" onClick={props.onManageCrew} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#04162e] text-sm font-extrabold text-white">
+          <UserPlus size={20} /> Add person
+        </button>
+      )}
+
       {props.projects.length === 0 ? (
         <p className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-5 text-sm text-[#44557a]">Create a project first.</p>
       ) : crew.length === 0 ? (
         <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-5 text-sm text-[#44557a]">
           <p>No crew members yet.</p>
           {props.canManageCrew && (
-            <button type="button" onClick={props.onManageCrew} className="mt-3 min-h-11 rounded-full bg-[#8ce600] px-5 font-extrabold text-[#04142d]">Add crew</button>
+            <button type="button" onClick={props.onManageCrew} className="mt-3 min-h-11 rounded-full bg-[#8ce600] px-5 font-extrabold text-[#04142d]">Add person</button>
           )}
         </div>
       ) : (
