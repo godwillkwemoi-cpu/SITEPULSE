@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { MessageSquare, X } from 'lucide-react'
+import { CircleCheck, CircleHelp, Info, Lightbulb, MessageSquare, MessageSquareMore, Pencil, Send, TriangleAlert, X } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import siteArt from './assets/workspace-site.webp'
 
 type FeedbackType = 'bug' | 'idea' | 'question'
 
@@ -12,11 +13,13 @@ type FeedbackButtonProps = {
   openSignal?: number
 }
 
-const typeOptions: Array<{ id: FeedbackType; label: string }> = [
-  { id: 'bug', label: 'Something is broken' },
-  { id: 'idea', label: 'I have an idea' },
-  { id: 'question', label: 'Question' },
-]
+const typeOptions = [
+  { id: 'bug', label: 'Something is broken', Icon: TriangleAlert },
+  { id: 'idea', label: 'I have an idea', Icon: Lightbulb },
+  { id: 'question', label: 'Question', Icon: CircleHelp },
+] as const
+
+const maxLength = 500
 
 async function errorText(error: unknown, fallback: string): Promise<string> {
   const context = (error as { context?: unknown } | null)?.context
@@ -99,97 +102,112 @@ function FeedbackButton({ page, role, workspaceName, isOnline, openSignal = 0 }:
       </button>
 
       {isOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-3 sm:items-center sm:p-4"
-          onClick={close}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="feedback-title"
-            className="max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 id="feedback-title" className="text-lg font-bold sm:text-xl">
-                Send feedback
-              </h2>
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#04142d]/60 backdrop-blur-[2px]" onClick={close}>
+          <div className="flex min-h-full items-center justify-center p-3 sm:p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="feedback-title"
+              className="relative w-full max-w-md overflow-hidden rounded-[2rem] bg-white p-4 text-[#04142d] shadow-2xl sm:p-6"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <img src={siteArt} alt="" className="pointer-events-none absolute right-0 top-0 h-32 w-[55%] object-cover object-top opacity-35 [mask-image:radial-gradient(ellipse_at_top_right,black_35%,transparent_75%)]" />
+              <span aria-hidden="true" className="pointer-events-none absolute left-0 top-0 h-14 w-24 bg-gradient-to-br from-[#5fcf00] to-[#b4f04a] [clip-path:path('M0_0H96C50_4_14_22_0_56Z')]" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-28 w-16 bg-gradient-to-t from-[#8ce600]/70 to-transparent [clip-path:polygon(100%_0,100%_100%,0_100%)]" />
               <button
                 type="button"
                 aria-label="Close"
                 onClick={close}
-                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-md hover:bg-slate-100"
               >
-                <X size={18} />
+                <X size={22} />
               </button>
-            </div>
 
-            {isSent ? (
-              <div className="space-y-4">
-                <p className="rounded-xl bg-lime-50 p-4 text-sm leading-6 text-lime-900">
-                  Thank you! Your feedback has been sent. We read every message.
-                </p>
-                <button
-                  type="button"
-                  onClick={close}
-                  className="min-h-11 w-full rounded-xl bg-[#101a2a] px-4 py-3 font-semibold text-white hover:bg-slate-800"
-                >
-                  Close
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div role="group" aria-label="Feedback type" className="flex flex-wrap gap-2">
-                  {typeOptions.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      aria-pressed={type === option.id}
-                      onClick={() => setType(option.id)}
-                      className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold ${
-                        type === option.id
-                          ? 'bg-[#314b3d] text-white'
-                          : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
+              <div className="relative flex items-center gap-3.5 pr-10 pt-1">
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#e4fbcb] text-[#2f7d00]">
+                  <MessageSquareMore size={32} />
+                </span>
+                <div className="min-w-0">
+                  <h2 id="feedback-title" className="text-[22px] font-extrabold leading-tight">Send Feedback</h2>
+                  <p className="mt-0.5 text-sm text-[#5a6a92]">Help us improve SitePulse</p>
                 </div>
+              </div>
 
-                <label className="block text-sm font-medium">
-                  What happened, or what would help?
-                  <textarea
-                    required
-                    rows={5}
-                    maxLength={2000}
-                    value={message}
-                    onChange={(event) => setMessage(event.target.value)}
-                    placeholder="Tell us what you were doing and what went wrong or what you wish it did."
-                    className="mt-2 w-full rounded-xl border border-slate-300 p-3 text-base font-normal leading-6 sm:text-sm"
-                  />
-                </label>
-
-                <p className="text-xs leading-5 text-slate-500">
-                  We include your email, workspace and the page you are on, so we can reply and
-                  fix things faster. We only use this to improve SitePulse.
-                </p>
-
-                {errorMessage && (
-                  <p role="alert" className="break-words rounded-xl bg-red-50 p-3 text-sm text-red-700">
-                    {errorMessage}
+              {isSent ? (
+                <div className="relative mt-6 space-y-4">
+                  <p role="status" className="flex items-start gap-3 rounded-2xl bg-[#e4fbcb] p-4 text-sm font-medium leading-6">
+                    <CircleCheck size={22} className="shrink-0 text-[#2f7d00]" />
+                    Thank you! Your feedback has been sent. We read every message.
                   </p>
-                )}
+                  <button type="button" onClick={close} className="min-h-14 w-full rounded-full bg-[#8ce600] px-4 py-3 font-extrabold">
+                    Done
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="relative mt-5">
+                  <label htmlFor="feedback-message" className="block text-[15px] font-semibold">
+                    What happened, or what would help?
+                  </label>
+                  <div role="group" aria-label="Feedback type" className="mt-3 flex gap-2">
+                    {typeOptions.map(({ id, label, Icon }) => {
+                      const selected = type === id
+                      const Shown = selected ? CircleCheck : Icon
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setType(id)}
+                          className={`flex min-h-14 flex-auto items-center justify-center gap-1.5 rounded-full border-2 px-2.5 py-1.5 text-left text-xs font-bold leading-tight max-[379px]:flex-col max-[379px]:gap-1 max-[379px]:rounded-2xl max-[379px]:text-center ${
+                            selected ? 'border-[#8ce600] bg-[#04162e] text-white' : 'border-slate-200 bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          <Shown size={20} className={`shrink-0 ${selected ? 'text-[#8ce600]' : ''}`} />
+                          <span className={id === 'bug' ? 'max-w-[5.5rem]' : ''}>{label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
 
-                <button
-                  type="submit"
-                  disabled={isSending}
-                  className="min-h-11 w-full rounded-xl bg-lime-400 px-4 py-3 font-bold text-slate-950 hover:bg-lime-300 disabled:opacity-60"
-                >
-                  {isSending ? 'Sending…' : 'Send feedback'}
-                </button>
-              </form>
-            )}
+                  <div className="mt-3 rounded-3xl border-2 border-slate-200 bg-white p-3.5 focus-within:border-[#8ce600]">
+                    <div className="flex gap-3">
+                      <Pencil size={22} className="mt-0.5 shrink-0" />
+                      <textarea
+                        id="feedback-message"
+                        required
+                        rows={4}
+                        maxLength={maxLength}
+                        value={message}
+                        onChange={(event) => setMessage(event.target.value)}
+                        placeholder="Tell us what you were doing and what went wrong or what you wish it did..."
+                        className="w-full resize-none bg-transparent text-base leading-6 outline-none placeholder:text-[#7b88a8]"
+                      />
+                    </div>
+                    <p className="text-right text-xs text-[#7b88a8]">{message.length}/{maxLength}</p>
+                  </div>
+
+                  <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-[#5a6a92]">
+                    <Info size={20} className="shrink-0" />
+                    We use your feedback to make SitePulse better. Your email, workspace and current page are included.
+                  </p>
+
+                  {errorMessage && (
+                    <p role="alert" className="mt-3 break-words rounded-2xl bg-red-50 p-3 text-sm text-red-700">
+                      {errorMessage}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isSending}
+                    className="mt-4 flex min-h-14 w-full items-center justify-center gap-3 rounded-full bg-[#8ce600] px-4 py-3 text-base font-extrabold hover:bg-[#9bf50f] disabled:opacity-60"
+                  >
+                    <Send size={21} />
+                    {isSending ? 'Sending…' : 'Send Feedback'}
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       )}
