@@ -12,6 +12,7 @@ import WorkspaceChooser from './WorkspaceChooser'
 import DashboardHome, { type ActivityItem } from './DashboardHome'
 import BottomNav, { type SheetAction } from './BottomNav'
 import emblem from './assets/launch-emblem.png'
+import siteArt from './assets/workspace-site.webp'
 import FeedbackButton from './FeedbackButton'
 import AiImprove from './AiImprove'
 import AiAssistant from './AiAssistant'
@@ -2495,13 +2496,6 @@ function App() {
   ]
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
     .slice(0, 5)
-  const initials =
-    (profileName.trim() || accountEmail.split('@')[0])
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((word) => word.charAt(0).toUpperCase())
-      .join('') || 'SP'
-
   const addActions: SheetAction[] = []
   if (canEditTasks && projects.length > 0) addActions.push({ label: 'New task', Icon: 'task', onSelect: openTaskForm })
   if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Site update', Icon: 'update', onSelect: openUpdateForm })
@@ -2803,18 +2797,17 @@ function App() {
                 if (window.matchMedia('(max-width: 1023px)').matches) setIsMenuOpen(true)
                 else goToPage('account')
               }}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-200 text-slate-700 hover:bg-lime-300"
+              className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#8ce600] bg-white text-[#04142d] hover:bg-[#e4fbcb]"
             >
-              <span className="text-sm font-extrabold lg:hidden">{initials}</span>
-              <UserRound size={19} className="hidden lg:block" />
+              <UserRound size={19} />
             </button>
           </div>
         </div>
       </header>
 
-      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
+      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports' || activePage === 'account') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' ? 'max-lg:invisible' : ''}`}>
+          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' || activePage === 'account' ? 'max-lg:invisible' : ''}`}>
             <Building2 size={15} className="text-lime-700" />
             {selectedWorkspace.name}
           </p>
@@ -3587,36 +3580,46 @@ function App() {
          }
        />
       ) : activePage === 'account' ? (
-        <main className="mx-auto max-w-5xl px-4 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-10">
-          <button
-            type="button"
-            onClick={() => goToPage('today')}
-            className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-slate-600 hover:bg-white hover:text-slate-950 sm:mb-6 sm:min-h-0"
-          >
-            <ChevronRight size={18} className="rotate-180" />
-            Back to dashboard
-          </button>
-
-          <header className="mb-6 flex items-start gap-3 sm:mb-7 sm:items-center sm:gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-lime-100 text-lime-800 sm:h-14 sm:w-14">
-              <UserRound size={22} className="sm:hidden" />
-              <UserRound size={26} className="hidden sm:block" />
+        <main className="mx-auto max-w-5xl px-4 pb-4 pt-3 text-[#04142d] sm:px-5 lg:px-8 lg:py-8">
+          <section className="relative -mx-4 -mt-3 overflow-hidden px-4 pb-4 pt-3 sm:-mx-5 sm:px-5 lg:mx-0 lg:px-0">
+            <img src={siteArt} alt="" className="pointer-events-none absolute bottom-0 right-0 w-[60%] max-w-[300px] opacity-45 grayscale [mask-image:linear-gradient(to_right,transparent,black_55%)]" />
+            <span aria-hidden="true" className="absolute right-0 top-0 h-9 w-28 bg-[#7ae000] [clip-path:polygon(100%_0,100%_50%,0_100%)] lg:hidden" />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => goToPage('today')}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white pl-3 pr-4 text-[13px] font-bold shadow-sm"
+              >
+                <ChevronRight size={18} className="rotate-180 text-[#2f9e00]" />
+                Dashboard
+              </button>
+              <p className="mt-4 flex items-center gap-2.5 text-xs font-bold uppercase tracking-wide">
+                <span className="h-2 w-2 rounded-full bg-[#8ce600]" /> Your account
+              </p>
+              <h1 className="text-4xl font-extrabold tracking-tight">Settings</h1>
+              <p className="mt-1 max-w-[230px] text-sm text-[#44557a] sm:max-w-none">Your profile, team and security.</p>
             </div>
+          </section>
+
+          <div className="mb-4 flex items-center gap-4 rounded-3xl bg-[#04162e] p-4 text-white shadow-[0_18px_40px_-22px_rgba(4,20,45,0.8)] sm:p-5">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#8ce600] bg-white/10">
+              <UserRound size={26} />
+            </span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-500">Your account</p>
-              <h1 className="break-words text-xl font-bold sm:text-2xl">Account settings</h1>
-              <p className="mt-1 text-sm leading-6 text-slate-500">Manage your profile, workspace access, and security.</p>
+              <p className="truncate text-lg font-extrabold">{profileName.trim() || 'Your name'}</p>
+              <p className="truncate text-[13px] text-slate-300">{accountEmail}</p>
+              <span className="mt-1.5 inline-block rounded-full bg-[#8ce600] px-2.5 py-0.5 text-[11px] font-extrabold capitalize text-[#04162e]">{selectedWorkspace.role}</span>
             </div>
-          </header>
+          </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)] sm:p-6">
               <div className="mb-5 flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e4fbcb] text-[#2f7d00]">
                   <UserRound size={19} />
                 </span>
                 <div>
-                  <h2 className="font-bold">Profile</h2>
+                  <h2 className="text-base font-extrabold">Profile</h2>
                   <p className="text-xs text-slate-500">Your personal account details</p>
                 </div>
               </div>
@@ -3633,7 +3636,7 @@ function App() {
                     autoComplete="name"
                     maxLength={80}
                     placeholder="Your name"
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+                    className="mt-1.5 w-full rounded-2xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-[#8ce600] focus:ring-2 focus:ring-[#e4fbcb]"
                   />
                 </label>
                 <label className="block text-sm font-semibold text-slate-700">
@@ -3641,7 +3644,7 @@ function App() {
                   <input
                     value={accountEmail}
                     readOnly
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-normal text-slate-500"
+                    className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 font-normal text-slate-500"
                   />
                 </label>
                 {profileError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{profileError}</p>}
@@ -3649,20 +3652,20 @@ function App() {
                 <button
                   type="submit"
                   disabled={isSavingProfile}
-                  className="min-h-11 w-full rounded-xl bg-[#101a2a] px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60 sm:min-h-0 sm:w-auto"
+                  className="min-h-11 w-full rounded-full bg-[#04162e] px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60 sm:min-h-0 sm:w-auto"
                 >
                   {isSavingProfile ? 'Saving…' : 'Save profile'}
                 </button>
               </form>
             </section>
 
-            <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)] sm:p-6">
               <div className="mb-5 flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-lime-100 text-lime-800">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e4fbcb] text-[#2f7d00]">
                   <Building2 size={19} />
                 </span>
                 <div>
-                  <h2 className="font-bold">Current workspace</h2>
+                  <h2 className="text-base font-extrabold">Current workspace</h2>
                   <p className="text-xs text-slate-500">Your team and access level</p>
                 </div>
               </div>
@@ -3685,7 +3688,7 @@ function App() {
                         setAccountError('')
                       }
                     }}
-                    className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100 sm:min-h-0"
+                    className="mt-1.5 min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 font-normal outline-none focus:border-[#8ce600] focus:ring-2 focus:ring-[#e4fbcb] sm:min-h-0"
                   >
                     {workspaces.map((workspace) => (
                       <option key={workspace.id} value={workspace.id}>{workspace.name} · {workspace.role}</option>
@@ -3699,13 +3702,13 @@ function App() {
             </section>
 
             {canManageWorkspace && (
-              <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 lg:col-span-2">
+              <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)] sm:p-6 lg:col-span-2">
                 <div className="mb-5 flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-lime-100 text-lime-800">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e4fbcb] text-[#2f7d00]">
                     <UserPlus size={19} />
                   </span>
                   <div>
-                    <h2 className="font-bold">Invite team members</h2>
+                    <h2 className="text-base font-extrabold">Invite team members</h2>
                     <p className="text-xs text-slate-500">
                       Add a teammate to {selectedWorkspace.name} with the right access level.
                     </p>
@@ -3729,7 +3732,7 @@ function App() {
                         setMemberInviteMessage('')
                       }}
                       placeholder="name@company.com"
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+                      className="mt-1.5 w-full rounded-2xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-[#8ce600] focus:ring-2 focus:ring-[#e4fbcb]"
                     />
                   </label>
                   <label className="block text-sm font-semibold text-slate-700">
@@ -3741,7 +3744,7 @@ function App() {
                         setMemberInviteError('')
                         setMemberInviteMessage('')
                       }}
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+                      className="mt-1.5 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 font-normal outline-none focus:border-[#8ce600] focus:ring-2 focus:ring-[#e4fbcb]"
                     >
                       {inviteRoles.map((role) => (
                         <option key={role} value={role}>
@@ -3753,7 +3756,7 @@ function App() {
                   <button
                     type="submit"
                     disabled={isInvitingMember}
-                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-lime-300 disabled:opacity-60 sm:min-h-0 sm:w-auto"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#8ce600] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-lime-300 disabled:opacity-60 sm:min-h-0 sm:w-auto"
                   >
                     <UserPlus size={17} />
                     {isInvitingMember ? 'Sending…' : 'Invite member'}
@@ -3776,14 +3779,14 @@ function App() {
             )}
 
             {canManageWorkspace && (
-              <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 lg:col-span-2">
+              <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)] sm:p-6 lg:col-span-2">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e4fbcb] text-[#2f7d00]">
                       <Users size={19} />
                     </span>
                     <div>
-                      <h2 className="font-bold">Team members</h2>
+                      <h2 className="text-base font-extrabold">Team members</h2>
                       <p className="text-xs text-slate-500">
                         {teamMembers.length} {teamMembers.length === 1 ? 'member' : 'members'} in {selectedWorkspace.name}
                       </p>
@@ -3793,7 +3796,7 @@ function App() {
                     type="button"
                     onClick={() => setTeamMembersReloadKey((key) => key + 1)}
                     disabled={teamMembersLoading || Boolean(memberActionUserId)}
-                    className="min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 sm:min-h-0 sm:w-auto"
+                    className="min-h-11 w-full rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 sm:min-h-0 sm:w-auto"
                   >
                     {teamMembersLoading ? 'Refreshing…' : 'Refresh list'}
                   </button>
@@ -3888,13 +3891,13 @@ function App() {
               </section>
             )}
 
-            <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)] sm:p-6">
               <div className="mb-5 flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e4fbcb] text-[#2f7d00]">
                   <ShieldCheck size={19} />
                 </span>
                 <div>
-                  <h2 className="font-bold">Security</h2>
+                  <h2 className="text-base font-extrabold">Security</h2>
                   <p className="text-xs text-slate-500">Change the password for this account</p>
                 </div>
               </div>
@@ -3912,7 +3915,7 @@ function App() {
                     autoComplete="new-password"
                     minLength={8}
                     required
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+                    className="mt-1.5 w-full rounded-2xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-[#8ce600] focus:ring-2 focus:ring-[#e4fbcb]"
                   />
                 </label>
                 <label className="block text-sm font-semibold text-slate-700">
@@ -3928,7 +3931,7 @@ function App() {
                     autoComplete="new-password"
                     minLength={8}
                     required
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-lime-500 focus:ring-2 focus:ring-lime-100"
+                    className="mt-1.5 w-full rounded-2xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-[#8ce600] focus:ring-2 focus:ring-[#e4fbcb]"
                   />
                 </label>
                 {passwordError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{passwordError}</p>}
@@ -3936,20 +3939,20 @@ function App() {
                 <button
                   type="submit"
                   disabled={isSavingPassword}
-                  className="min-h-11 w-full rounded-xl bg-[#101a2a] px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60 sm:min-h-0 sm:w-auto"
+                  className="min-h-11 w-full rounded-full bg-[#04162e] px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60 sm:min-h-0 sm:w-auto"
                 >
                   {isSavingPassword ? 'Updating…' : 'Update password'}
                 </button>
               </form>
             </section>
 
-            <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)] sm:p-6">
               <div className="mb-5 flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e4fbcb] text-[#2f7d00]">
                   <FileText size={19} />
                 </span>
                 <div>
-                  <h2 className="font-bold">Help & app information</h2>
+                  <h2 className="text-base font-extrabold">Help & app information</h2>
                   <p className="text-xs text-slate-500">A little guidance for your team</p>
                 </div>
               </div>
@@ -3965,7 +3968,7 @@ function App() {
                   }
                   goToPage('today')
                 }}
-                className="mt-3 min-h-11 text-sm font-semibold text-[#446108] underline decoration-lime-400 underline-offset-4 hover:text-slate-900"
+                className="mt-3 min-h-11 text-sm font-semibold text-[#2f7d00] underline decoration-lime-400 underline-offset-4 hover:text-slate-900"
               >
                 Show the getting started guide again
               </button>
@@ -3975,17 +3978,17 @@ function App() {
                   Daily planning and site records for civil engineering teams.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
-                  <a href="/privacy-policy.html" target="_blank" rel="noreferrer" className="text-[#446108] underline decoration-lime-400 underline-offset-4 hover:text-slate-900">
+                  <a href="/privacy-policy.html" target="_blank" rel="noreferrer" className="text-[#2f7d00] underline decoration-lime-400 underline-offset-4 hover:text-slate-900">
                     Privacy Policy
                   </a>
-                  <a href="/terms-and-conditions.html" target="_blank" rel="noreferrer" className="text-[#446108] underline decoration-lime-400 underline-offset-4 hover:text-slate-900">
+                  <a href="/terms-and-conditions.html" target="_blank" rel="noreferrer" className="text-[#2f7d00] underline decoration-lime-400 underline-offset-4 hover:text-slate-900">
                     Terms and Conditions
                   </a>
                 </div>
               </div>
             </section>
 
-            <section className="rounded-3xl border border-red-200 bg-white p-4 shadow-sm sm:p-6 lg:col-span-2">
+            <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[0_10px_30px_-20px_rgba(4,20,45,0.35)] sm:p-6 lg:col-span-2">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="font-bold text-slate-900">Sign out</h2>
@@ -3998,7 +4001,7 @@ function App() {
                       setAccountError('')
                       setIsSignOutConfirming(true)
                     }}
-                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 font-bold text-red-700 hover:bg-red-50 sm:min-h-0 sm:w-auto"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-red-200 px-4 py-2.5 font-bold text-red-700 hover:bg-red-50 sm:min-h-0 sm:w-auto"
                   >
                     <Power size={18} />
                     Sign out
@@ -4013,7 +4016,7 @@ function App() {
                         setAccountError('')
                       }}
                       disabled={isSigningOut}
-                      className="min-h-11 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 sm:min-h-0 sm:w-auto"
+                      className="min-h-11 w-full rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 sm:min-h-0 sm:w-auto"
                     >
                       Cancel
                     </button>
@@ -4021,7 +4024,7 @@ function App() {
                       type="button"
                       onClick={() => void handleSignOut()}
                       disabled={isSigningOut}
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60 sm:min-h-0 sm:w-auto"
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60 sm:min-h-0 sm:w-auto"
                     >
                       <Power size={17} />
                       {isSigningOut ? 'Signing out…' : 'Yes, sign out'}
