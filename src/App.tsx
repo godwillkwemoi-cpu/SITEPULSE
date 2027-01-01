@@ -18,6 +18,7 @@ import AiImprove from './AiImprove'
 import AiAssistant from './AiAssistant'
 import NewYear from './NewYear'
 import ResourcesModal from './ResourcesModal'
+import TasksPage from './TasksPage'
 import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
 import { createProject, loadProjects, updateProjectProgress, type Project } from './lib/projects'
 import {
@@ -2807,9 +2808,9 @@ function App() {
         </div>
       </header>
 
-      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports' || activePage === 'account') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
+      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' || activePage === 'account' ? 'max-lg:invisible' : ''}`}>
+          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks' ? 'max-lg:invisible' : ''}`}>
             <Building2 size={15} className="text-lime-700" />
             {selectedWorkspace.name}
           </p>
@@ -2836,7 +2837,33 @@ function App() {
 
       {isPageLoading ? (
         <LoadingSkeleton page={skeletonPageFor[activePage]} />
-      ) : activePage === 'today' || activePage === 'tasks' ? (
+      ) : activePage === 'tasks' ? (
+        <TasksPage
+          workspaceName={selectedWorkspace.name}
+          onSwitchWorkspace={
+            workspaces.length > 1
+              ? () => {
+                  setSelectedWorkspace(null)
+                  setWorkspaceStatus('choose')
+                }
+              : undefined
+          }
+          isSynced={isOnline && pendingCount === 0}
+          projects={projects}
+          projectId={featuredProject?.id ?? ''}
+          onProjectChange={chooseFeaturedProject}
+          tasks={dashboardTasks}
+          today={todayForTasks}
+          filter={taskDateFilter}
+          onFilterChange={setTaskDateFilter}
+          canEdit={canEditTasks}
+          error={taskError}
+          onAdd={openTaskForm}
+          onEdit={openTaskEditor}
+          onAdvance={(task) => void advanceTaskStatus(task)}
+          onViewReport={() => goToPage('reports')}
+        />
+      ) : activePage === 'today' ? (
         <main className="mx-auto max-w-7xl px-4 py-5 sm:py-6 lg:px-8 lg:py-8">
           {activePage === 'today' && (
             <>
@@ -3068,22 +3095,7 @@ function App() {
             </>
           )}
 
-          {activePage === 'tasks' && projects.length > 1 && (
-            <select
-              aria-label="Choose the project"
-              value={featuredProject?.id ?? ''}
-              onChange={(event) => chooseFeaturedProject(event.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold"
-            >
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          )}
-
-          <section className={`mt-5 gap-4 sm:mt-6 sm:gap-5 ${activePage === 'tasks' ? 'grid' : 'hidden lg:grid'}`}>
+          <section className="mt-5 hidden gap-4 sm:mt-6 sm:gap-5 lg:grid">
             <div className="overflow-hidden rounded-[24px] border border-[#dce4d9] bg-[#fffefb] p-4 shadow-[0_14px_32px_-28px_rgba(16,26,42,0.45)] sm:p-6 md:p-7">
               <div className="mb-4 flex flex-col justify-between gap-3 border-b border-[#e8ede4] pb-4 sm:flex-row sm:items-center">
                 <div>
@@ -3222,7 +3234,7 @@ function App() {
               )}
             </div>
 
-            <div className={activePage === 'tasks' ? 'hidden' : 'space-y-5'}>
+            <div className="space-y-5">
               <div className="rounded-2xl border border-[#dce4d9] bg-[#fffefb] p-4 shadow-sm sm:p-5">
                 <div className="flex items-center justify-between">
                   <div>
@@ -4071,7 +4083,7 @@ equipment={equipment}
 
       </div>
 
-      <AiAssistant key={selectedWorkspace.id} organizationId={selectedWorkspace.id} projects={projects} />
+      <AiAssistant key={selectedWorkspace.id} raised={activePage === 'tasks' && canEditTasks} organizationId={selectedWorkspace.id} projects={projects} />
 
       <NewYear name={profileName} />
 
@@ -4086,7 +4098,7 @@ equipment={equipment}
       <BottomNav
         active={
           activePage === 'today' ? 'today'
-            : activePage === 'projects' || activePage === 'project-details' ? 'projects'
+            : activePage === 'projects' || activePage === 'project-details' || activePage === 'tasks' ? 'projects'
               : activePage === 'reports' ? 'reports'
                 : activePage === 'daily-log' ? 'daily-log'
                   : null

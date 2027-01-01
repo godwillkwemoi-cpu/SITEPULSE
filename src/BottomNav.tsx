@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BarChart3, CalendarDays, CheckSquare, FileText, FolderOpen, HardHat, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, CheckSquare, FileText, FolderOpen, HardHat, House, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
 
 export type SheetAction = { label: string; Icon: keyof typeof sheetIcons; onSelect: () => void }
 
@@ -88,7 +88,7 @@ export default function BottomNav({ active, menuOpen, onCloseMenu, addActions, m
 
       <nav aria-label="Mobile navigation" className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 rounded-[2rem] border border-slate-100 bg-white px-2 pb-1.5 pt-2 shadow-[0_8px_30px_-10px_rgba(4,20,45,0.35)]">
         <div className="mx-auto flex max-w-lg items-end">
-          {tab('today', 'Dashboard', CalendarDays, () => go('today'))}
+          {tab('today', 'Dashboard', House, () => go('today'))}
           {tab('projects', 'Projects', FolderOpen, () => go('projects'))}
           <div className="flex w-20 shrink-0 justify-center">
             {addActions.length > 0 && (

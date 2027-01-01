@@ -25,9 +25,10 @@ function Avatar() {
   )
 }
 
-export default function AiAssistant({ organizationId, projects }: {
+export default function AiAssistant({ organizationId, projects, raised = false }: {
   organizationId: string
   projects: { id: string; name: string }[]
+  raised?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState('')
@@ -71,7 +72,7 @@ export default function AiAssistant({ organizationId, projects }: {
                   <button type="button" onClick={() => setOpen(true)}
         aria-label="Ask Pulse"
         // Floats above the bottom bar on every page.
-        className={`fixed right-4 z-20 h-12 items-center justify-center gap-2 rounded-full px-5 bg-lime-400 text-sm font-bold text-slate-950 shadow-xl ring-2 ring-white hover:bg-lime-300 lg:bottom-24 lg:right-6 lg:h-auto lg:py-3 lg:ring-0 bottom-24 flex`}>
+        className={`fixed right-4 z-20 h-12 items-center justify-center gap-2 rounded-full px-5 bg-lime-400 text-sm font-bold text-slate-950 shadow-xl ring-2 ring-white hover:bg-lime-300 lg:bottom-24 lg:right-6 lg:h-auto lg:py-3 lg:ring-0 ${raised ? 'bottom-40' : 'bottom-24'} flex`}>
         <Bot size={20} />
         <span>Ask Pulse</span>
       </button>
