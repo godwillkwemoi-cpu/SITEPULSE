@@ -4,7 +4,7 @@ import { supabase } from './supabase'
 export const PHOTO_BUCKET = 'site-photos'
 
 type Row = Record<string, unknown>
-type Table = 'projects' | 'tasks' | 'site_updates' | 'attendance'
+type Table = 'projects' | 'tasks' | 'site_updates' | 'attendance' | 'material_entries'
 
 export type Operation =
   | { kind: 'insert'; table: Table; row: Row & { id: string }; photos?: { path: string; blob: Blob }[] }

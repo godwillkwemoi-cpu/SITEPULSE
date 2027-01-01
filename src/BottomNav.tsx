@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { BarChart3, Camera, CheckSquare, ClipboardCheck, FileText, FolderOpen, HardHat, House, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, Camera, CheckSquare, ClipboardCheck, FileText, FolderOpen, HardHat, House, MessageSquare, Plus, Package, UserRound, X, type LucideIcon } from 'lucide-react'
 
 export type SheetAction = { label: string; Icon: keyof typeof sheetIcons; onSelect: () => void }
 
 const sheetIcons = {
   camera: Camera,
+  materials: Package,
   task: CheckSquare,
   update: FileText,
   project: FolderOpen,

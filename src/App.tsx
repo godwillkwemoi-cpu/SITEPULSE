@@ -21,6 +21,7 @@ import NewYear from './NewYear'
 import ResourcesModal from './ResourcesModal'
 import TasksPage from './TasksPage'
 import AttendancePage from './AttendancePage'
+import MaterialsPage from './MaterialsPage'
 import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
 import { createProject, loadProjects, updateProjectProgress, type Project } from './lib/projects'
 import {
@@ -85,6 +86,7 @@ import {
   Users,
   Wrench,
   type LucideIcon,
+  Package,
 } from 'lucide-react'
 
 type TaskStatus = 'Planned' | 'In progress' | 'Complete'
@@ -98,6 +100,7 @@ type Page =
   | 'project-details'
   | 'account'
   | 'attendance'
+  | 'materials'
 
 type AuthStatus = 'checking' | 'signed-out' | 'signed-in'
 type PublicEntryView = 'landing' | 'sign-in' | 'sign-up'
@@ -790,7 +793,7 @@ function App() {
 
   // Tells the person what is waiting and why, since a phone has no console.
   async function showPendingWork() {
-    const names = { projects: 'Project', tasks: 'Task', site_updates: 'Site update', attendance: 'Attendance' }
+    const names = { projects: 'Project', tasks: 'Task', site_updates: 'Site update', attendance: 'Attendance', material_entries: 'Material' }
     const items = await pendingOperations()
     window.alert(
       items
@@ -2546,6 +2549,7 @@ function App() {
     .slice(0, 5)
   const addActions: SheetAction[] = []
   if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Take a site photo', Icon: 'camera', onSelect: () => setIsCameraOpen(true) })
+  if (canEditTasks && projects.length > 0) addActions.push({ label: 'Materials', Icon: 'materials', onSelect: () => goToPage('materials') })
   if (canEditTasks && projects.length > 0) addActions.push({ label: 'New task', Icon: 'task', onSelect: openTaskForm })
   if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Site update', Icon: 'update', onSelect: openUpdateForm })
   if (canManageWorkspace) {
@@ -2561,6 +2565,7 @@ function App() {
   const moreActions: SheetAction[] = [
     { label: 'Tasks', Icon: 'task', onSelect: () => goToPage('tasks') },
     { label: 'Workers & attendance', Icon: 'attendance', onSelect: () => goToPage('attendance') },
+    { label: 'Materials', Icon: 'materials', onSelect: () => goToPage('materials') },
     { label: 'Equipment', Icon: 'crew', onSelect: () => openResourcesForm('equipment') },
     { label: 'Send feedback', Icon: 'feedback', onSelect: () => setFeedbackSignal((n) => n + 1) },
     { label: 'Account & settings', Icon: 'account', onSelect: () => goToPage('account') },
@@ -2634,6 +2639,7 @@ function App() {
     reports: 'reports',
     account: 'tasks',
     attendance: 'tasks',
+    materials: 'tasks',
     tasks: 'tasks',
   }
 
@@ -2655,6 +2661,7 @@ function App() {
             ['reports', 'Reports', ClipboardList],
             ['daily-log', 'Daily log', FileText],
             ['attendance', 'Attendance', Users],
+            ['materials', 'Materials', Package],
             ['account', 'Settings', UserRound],
           ] as const).map(([page, label, Icon]) => {
             const active = activePage === page || (page === 'projects' && activePage === 'project-details')
@@ -2857,9 +2864,9 @@ function App() {
         </div>
       </header>
 
-      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks' || activePage === 'attendance') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
+      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks' || activePage === 'attendance' || activePage === 'materials') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks' || activePage === 'attendance' ? 'max-lg:invisible' : ''}`}>
+          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks' || activePage === 'attendance' || activePage === 'materials' ? 'max-lg:invisible' : ''}`}>
             <Building2 size={15} className="text-lime-700" />
             {selectedWorkspace.name}
           </p>
@@ -2907,6 +2914,26 @@ function App() {
           canEdit={canEditTasks}
           canManageCrew={canManageResources}
           onManageCrew={() => openResourcesForm('crew')}
+          syncTick={syncTick}
+        />
+      ) : activePage === 'materials' ? (
+        <MaterialsPage
+          organizationId={selectedWorkspace.id}
+          workspaceName={selectedWorkspace.name}
+          onSwitchWorkspace={
+            workspaces.length > 1
+              ? () => {
+                  setSelectedWorkspace(null)
+                  setWorkspaceStatus('choose')
+                }
+              : undefined
+          }
+          isSynced={isOnline && pendingCount === 0}
+          projects={projects}
+          projectId={featuredProject?.id ?? ''}
+          onProjectChange={chooseFeaturedProject}
+          today={todayForTasks}
+          canEdit={canEditTasks}
           syncTick={syncTick}
         />
       ) : activePage === 'tasks' ? (

@@ -26,6 +26,7 @@ import { supabase } from './lib/supabase'
 import { PHOTO_BUCKET } from './lib/site-updates'
 import AiSummary from './AiSummary'
 import { loadAttendanceRange } from './lib/attendance'
+import { loadMaterials, stockOf } from './lib/materials'
 type ReportTask = {
   title: string
   status: string
@@ -82,6 +83,7 @@ type ReportsProps = {
 type RangeKey = 'all' | 'today' | 'week' | 'month' | 'custom'
 
 type ReportData = {
+  materials?: Array<{ project: string; material: string; unit: string; received: number; used: number; left: number }> | null
   fromDay: string
   toDay: string
   attendance?: Array<{ name: string; role: string; present: number; absent: number }> | null
@@ -720,6 +722,20 @@ function buildReportPdf(args: {
     }
   }
 
+  // ----- Materials -----
+  if (data.materials === null) {
+    heading('Materials')
+    write('Materials could not be loaded. Connect to the internet and create the report again.', { size: 9, color: MUTED, gap: 6 })
+  } else if (data.materials && data.materials.length > 0) {
+    heading('Materials')
+    const many = data.projects.length > 1
+    runTable(
+      [...(many ? ['Project'] : []), 'Material', 'Unit', 'Received', 'Used', 'Left'],
+      data.materials.map((row) => [...(many ? [row.project] : []), row.material, row.unit, String(row.received), String(row.used), String(row.left)]),
+    )
+    write('Received and Used are for the report period. Left is what was in store at the end of it.', { size: 8, color: MUTED, gap: 6 })
+  }
+
   // ----- Attendance -----
   if (data.attendance === null) {
     heading('Attendance')
@@ -888,6 +904,33 @@ function buildReportPdf(args: {
   return doc.output('blob')
 }
 
+// Received and used inside the period; left counts everything up to its end.
+async function withMaterials(data: ReportData, organizationId: string): Promise<ReportData> {
+  try {
+    const ids = new Set(data.projects.map((project) => project.id))
+    const upToEnd = (await loadMaterials(organizationId)).filter(
+      (entry) => ids.has(entry.project_id) && (!data.toDay || entry.day <= data.toDay),
+    )
+    const inPeriod = new Map(stockOf(upToEnd.filter((entry) => !data.fromDay || entry.day >= data.fromDay)).map((item) => [item.key, item]))
+    const materials = stockOf(upToEnd)
+      .filter((item) => item.left !== 0 || inPeriod.has(item.key))
+      .map((item) => ({
+        project: data.projectNameById[item.projectId] ?? 'Project',
+        material: item.material,
+        unit: item.unit,
+        received: inPeriod.get(item.key)?.received ?? 0,
+        used: inPeriod.get(item.key)?.used ?? 0,
+        left: item.left,
+      }))
+      .sort((a, b) => a.project.localeCompare(b.project))
+    return { ...data, materials }
+  } catch (error) {
+    // Before the table exists there is simply nothing to show.
+    const code = (error as { code?: string } | null)?.code
+    return { ...data, materials: code === '42P01' || code === 'PGRST205' ? undefined : null }
+  }
+}
+
 async function withAttendance(
   data: ReportData,
   organizationId: string,
@@ -1033,7 +1076,7 @@ function Reports({
     setShareMessage('')
     setIsPreparing(true)
     try {
-      const { file, missing } = await createReportFile(await withAttendance(data, organizationId, projectId, crewMembers), workspaceName, preparedBy, crewMembers, equipment)
+      const { file, missing } = await createReportFile(await withMaterials(await withAttendance(data, organizationId, projectId, crewMembers), organizationId), workspaceName, preparedBy, crewMembers, equipment)
       const url = URL.createObjectURL(file)
       const link = document.createElement('a')
       link.href = url
@@ -1060,7 +1103,7 @@ function Reports({
     setIsPreparing(true)
     try {
       const { file, missing } = await createReportFile(
-        await withAttendance(data, organizationId, projectId, crewMembers),
+        await withMaterials(await withAttendance(data, organizationId, projectId, crewMembers), organizationId),
         workspaceName,
         preparedBy,
         crewMembers,
