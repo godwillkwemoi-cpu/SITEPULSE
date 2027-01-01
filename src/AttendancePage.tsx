@@ -113,7 +113,7 @@ export default function AttendancePage(props: Props) {
           <Users size={52} strokeWidth={1.6} className="shrink-0" />
           <div className="min-w-0">
             <h1 className="text-3xl font-extrabold leading-tight">Attendance</h1>
-            <p className="text-[13px] text-slate-200">Who is on site today?</p>
+            <p className="text-[13px] text-slate-200">Tick who came to work today</p>
           </div>
         </div>
       </section>
@@ -153,7 +153,7 @@ export default function AttendancePage(props: Props) {
 
       {props.canManageCrew && crew.length > 0 && (
         <button type="button" onClick={props.onManageCrew} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#04162e] text-sm font-extrabold text-white">
-          <UserPlus size={20} /> Add person
+          <UserPlus size={20} /> Add or remove workers
         </button>
       )}
 
@@ -163,7 +163,7 @@ export default function AttendancePage(props: Props) {
         <div className="mt-4 rounded-3xl border border-dashed border-slate-300 bg-white p-5 text-sm text-[#44557a]">
           <p>No crew members yet.</p>
           {props.canManageCrew && (
-            <button type="button" onClick={props.onManageCrew} className="mt-3 min-h-11 rounded-full bg-[#8ce600] px-5 font-extrabold text-[#04142d]">Add person</button>
+            <button type="button" onClick={props.onManageCrew} className="mt-3 min-h-11 rounded-full bg-[#8ce600] px-5 font-extrabold text-[#04142d]">Add workers</button>
           )}
         </div>
       ) : (

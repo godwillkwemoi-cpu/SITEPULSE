@@ -2539,8 +2539,8 @@ function App() {
   }
   const moreActions: SheetAction[] = [
     { label: 'Tasks', Icon: 'task', onSelect: () => goToPage('tasks') },
-    { label: 'Attendance', Icon: 'attendance', onSelect: () => goToPage('attendance') },
-    { label: 'Crew & equipment', Icon: 'crew', onSelect: () => openResourcesForm('crew') },
+    { label: 'Workers & attendance', Icon: 'attendance', onSelect: () => goToPage('attendance') },
+    { label: 'Equipment', Icon: 'crew', onSelect: () => openResourcesForm('equipment') },
     { label: 'Send feedback', Icon: 'feedback', onSelect: () => setFeedbackSignal((n) => n + 1) },
     { label: 'Account & settings', Icon: 'account', onSelect: () => goToPage('account') },
   ]
