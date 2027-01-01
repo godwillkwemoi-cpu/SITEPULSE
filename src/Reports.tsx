@@ -25,6 +25,7 @@ import site from './assets/workspace-site.webp'
 import { supabase } from './lib/supabase'
 import { PHOTO_BUCKET } from './lib/site-updates'
 import AiSummary from './AiSummary'
+import { loadAttendanceRange } from './lib/attendance'
 type ReportTask = {
   title: string
   status: string
@@ -50,6 +51,7 @@ type ReportUpdate = {
 }
 
 type ReportCrew = {
+  id: string
   full_name: string
   role: string
   status: string
@@ -63,6 +65,7 @@ type ReportEquipment = {
 }
 
 type ReportsProps = {
+  organizationId: string
   tasks: ReportTask[]
   projects: ReportProject[]
   updates: ReportUpdate[]
@@ -78,6 +81,9 @@ type ReportsProps = {
 type RangeKey = 'all' | 'today' | 'week' | 'month' | 'custom'
 
 type ReportData = {
+  fromDay: string
+  toDay: string
+  attendance?: Array<{ name: string; role: string; present: number; absent: number }> | null
     aiSummary?: string
   projectLabel: string
   periodLabel: string
@@ -224,7 +230,14 @@ function buildReportData(
             scopedProjects.length,
         )
 
+  const dayKey = (date: Date | null) =>
+    date
+      ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+      : ''
+
   return {
+    fromDay: dayKey(start),
+    toDay: dayKey(end),
     projectLabel:
       projectId === 'all' ? 'All projects' : (scopedProjects[0]?.name ?? 'Project'),
     periodLabel: label,
@@ -702,6 +715,19 @@ function buildReportPdf(args: {
     }
   }
 
+  // ----- Attendance -----
+  if (data.attendance === null) {
+    heading('Attendance')
+    write('Attendance could not be loaded. Connect to the internet and create the report again.', { size: 9, color: MUTED, gap: 6 })
+  } else if (data.attendance && data.attendance.length > 0) {
+    heading('Attendance')
+    runTable(
+      ['Name', 'Role', 'Days present', 'Days absent'],
+      data.attendance.map((row) => [row.name, row.role, String(row.present), String(row.absent)]),
+      { columnWidths: { 2: 80, 3: 80 } },
+    )
+  }
+
   // ----- Site updates, grouped by day -----
   heading(`Site updates (${data.updates.length})`)
   write(
@@ -857,6 +883,35 @@ function buildReportPdf(args: {
   return doc.output('blob')
 }
 
+async function withAttendance(
+  data: ReportData,
+  organizationId: string,
+  projectId: string,
+  crew: ReportCrew[],
+): Promise<ReportData> {
+  const records = await loadAttendanceRange(organizationId, projectId, data.fromDay, data.toDay)
+  // Offline says so in the report; before the table exists, the section is left out.
+  if (!records) return { ...data, attendance: navigator.onLine ? undefined : null }
+  const attendance = crew
+    .map((member) => {
+      // A person marked on two projects the same day still worked one day.
+      const days = new Map<string, string>()
+      for (const record of records) {
+        if (record.crew_member_id !== member.id) continue
+        if (days.get(record.day) !== 'present') days.set(record.day, record.status)
+      }
+      const values = [...days.values()]
+      return {
+        name: member.full_name,
+        role: member.role,
+        present: values.filter((status) => status === 'present').length,
+        absent: values.filter((status) => status === 'absent').length,
+      }
+    })
+    .filter((row) => row.present + row.absent > 0)
+  return { ...data, attendance }
+}
+
 async function createReportFile(
   data: ReportData,
   workspaceName: string,
@@ -917,6 +972,7 @@ async function deliverReportFile(
 }
 
 function Reports({
+  organizationId,
   tasks,
   projects,
   updates,
@@ -972,7 +1028,7 @@ function Reports({
     setShareMessage('')
     setIsPreparing(true)
     try {
-      const { file, missing } = await createReportFile(data, workspaceName, preparedBy, crewMembers, equipment)
+      const { file, missing } = await createReportFile(await withAttendance(data, organizationId, projectId, crewMembers), workspaceName, preparedBy, crewMembers, equipment)
       const url = URL.createObjectURL(file)
       const link = document.createElement('a')
       link.href = url
@@ -999,7 +1055,7 @@ function Reports({
     setIsPreparing(true)
     try {
       const { file, missing } = await createReportFile(
-        data,
+        await withAttendance(data, organizationId, projectId, crewMembers),
         workspaceName,
         preparedBy,
         crewMembers,

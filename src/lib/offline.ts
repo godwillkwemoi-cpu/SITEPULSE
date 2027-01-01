@@ -4,7 +4,7 @@ import { supabase } from './supabase'
 export const PHOTO_BUCKET = 'site-photos'
 
 type Row = Record<string, unknown>
-type Table = 'projects' | 'tasks' | 'site_updates'
+type Table = 'projects' | 'tasks' | 'site_updates' | 'attendance'
 
 export type Operation =
   | { kind: 'insert'; table: Table; row: Row & { id: string }; photos?: { path: string; blob: Blob }[] }
@@ -98,6 +98,15 @@ async function send(operation: Operation): Promise<Row | null> {
       .single()
     if (error) throw error
     return data as Row
+  }
+
+  // One record per person per day: marking again replaces the earlier answer.
+  if (operation.table === 'attendance') {
+    const values: Row = { ...operation.row }
+    delete values.id
+    const { error } = await supabase.from('attendance').upsert(values, { onConflict: 'project_id,crew_member_id,day' })
+    if (error) throw error
+    return operation.row
   }
 
   for (const photo of operation.photos ?? []) {

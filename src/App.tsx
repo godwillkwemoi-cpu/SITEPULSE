@@ -19,6 +19,7 @@ import AiAssistant from './AiAssistant'
 import NewYear from './NewYear'
 import ResourcesModal from './ResourcesModal'
 import TasksPage from './TasksPage'
+import AttendancePage from './AttendancePage'
 import GettingStarted, { markReportShared, resetGuide } from './GettingStarted'
 import { createProject, loadProjects, updateProjectProgress, type Project } from './lib/projects'
 import {
@@ -95,6 +96,7 @@ type Page =
   | 'daily-log'
   | 'project-details'
   | 'account'
+  | 'attendance'
 
 type AuthStatus = 'checking' | 'signed-out' | 'signed-in'
 type PublicEntryView = 'landing' | 'sign-in' | 'sign-up'
@@ -782,7 +784,7 @@ function App() {
 
   // Tells the person what is waiting and why, since a phone has no console.
   async function showPendingWork() {
-    const names = { projects: 'Project', tasks: 'Task', site_updates: 'Site update' }
+    const names = { projects: 'Project', tasks: 'Task', site_updates: 'Site update', attendance: 'Attendance' }
     const items = await pendingOperations()
     window.alert(
       items
@@ -2537,6 +2539,7 @@ function App() {
   }
   const moreActions: SheetAction[] = [
     { label: 'Tasks', Icon: 'task', onSelect: () => goToPage('tasks') },
+    { label: 'Attendance', Icon: 'attendance', onSelect: () => goToPage('attendance') },
     { label: 'Crew & equipment', Icon: 'crew', onSelect: () => openResourcesForm('crew') },
     { label: 'Send feedback', Icon: 'feedback', onSelect: () => setFeedbackSignal((n) => n + 1) },
     { label: 'Account & settings', Icon: 'account', onSelect: () => goToPage('account') },
@@ -2609,6 +2612,7 @@ function App() {
     'daily-log': 'daily-log',
     reports: 'reports',
     account: 'tasks',
+    attendance: 'tasks',
     tasks: 'tasks',
   }
 
@@ -2629,6 +2633,7 @@ function App() {
             ['projects', 'Projects', FolderOpen],
             ['reports', 'Reports', ClipboardList],
             ['daily-log', 'Daily log', FileText],
+            ['attendance', 'Attendance', Users],
             ['account', 'Settings', UserRound],
           ] as const).map(([page, label, Icon]) => {
             const active = activePage === page || (page === 'projects' && activePage === 'project-details')
@@ -2831,9 +2836,9 @@ function App() {
         </div>
       </header>
 
-      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
+      <div className={`mx-auto max-w-7xl px-4 pt-3 sm:pt-4 lg:block lg:px-8 lg:pt-4 ${(activePage === 'today' || activePage === 'daily-log' || activePage === 'projects' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks' || activePage === 'attendance') && isOnline && pendingCount === 0 ? 'hidden' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks' ? 'max-lg:invisible' : ''}`}>
+          <p className={`inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ${activePage === 'projects' || activePage === 'daily-log' || activePage === 'reports' || activePage === 'account' || activePage === 'tasks' || activePage === 'attendance' ? 'max-lg:invisible' : ''}`}>
             <Building2 size={15} className="text-lime-700" />
             {selectedWorkspace.name}
           </p>
@@ -2860,6 +2865,29 @@ function App() {
 
       {isPageLoading ? (
         <LoadingSkeleton page={skeletonPageFor[activePage]} />
+      ) : activePage === 'attendance' ? (
+        <AttendancePage
+          organizationId={selectedWorkspace.id}
+          workspaceName={selectedWorkspace.name}
+          onSwitchWorkspace={
+            workspaces.length > 1
+              ? () => {
+                  setSelectedWorkspace(null)
+                  setWorkspaceStatus('choose')
+                }
+              : undefined
+          }
+          isSynced={isOnline && pendingCount === 0}
+          projects={projects}
+          projectId={featuredProject?.id ?? ''}
+          onProjectChange={chooseFeaturedProject}
+          crew={crewMembers}
+          today={todayForTasks}
+          canEdit={canEditTasks}
+          canManageCrew={canManageResources}
+          onManageCrew={() => openResourcesForm('crew')}
+          syncTick={syncTick}
+        />
       ) : activePage === 'tasks' ? (
         <TasksPage
           workspaceName={selectedWorkspace.name}
@@ -4079,6 +4107,7 @@ function App() {
         </main>
       ) : (
         <Reports
+  organizationId={selectedWorkspace.id}
   onSwitchWorkspace={
     workspaces.length > 1
       ? () => {

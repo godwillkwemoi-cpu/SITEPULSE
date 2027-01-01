@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BarChart3, CheckSquare, FileText, FolderOpen, HardHat, House, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
+import { BarChart3, CheckSquare, ClipboardCheck, FileText, FolderOpen, HardHat, House, MessageSquare, Plus, UserRound, X, type LucideIcon } from 'lucide-react'
 
 export type SheetAction = { label: string; Icon: keyof typeof sheetIcons; onSelect: () => void }
 
@@ -8,6 +8,7 @@ const sheetIcons = {
   update: FileText,
   project: FolderOpen,
   crew: HardHat,
+  attendance: ClipboardCheck,
   feedback: MessageSquare,
   account: UserRound,
 }
