@@ -35,7 +35,7 @@ type Props = {
   onRemoveEquipment: (item: EquipmentRecord) => void
 }
 
-const roleSuggestions = ['Site supervisor', 'Engineer', 'Foreman', 'Surveyor', 'Safety officer', 'Operator', 'Mason', 'Carpenter', 'Steel fixer', 'Labourer']
+const roleSuggestions = ['Unskilled worker', 'Casual worker', 'Helper', 'Site supervisor', 'Engineer', 'Foreman', 'Surveyor', 'Safety officer', 'Operator', 'Mason', 'Carpenter', 'Steel fixer', 'Labourer']
 
 const crewStatuses: Array<{ id: CrewStatus; label: string }> = [
   { id: 'active', label: 'Active' },
