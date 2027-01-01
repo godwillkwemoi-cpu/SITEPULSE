@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react'
-import { Camera, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Camera, Images, X } from 'lucide-react'
+import CameraCapture from './CameraCapture'
 
 type PhotoPickerProps = {
   photos: File[]
@@ -17,6 +18,7 @@ function PhotoPicker({ photos, onChange, max, disabled = false }: PhotoPickerPro
     }
   }, [previews])
 
+  const [isCameraOpen, setIsCameraOpen] = useState(false)
   const isFull = photos.length >= max
   const isLocked = disabled || isFull
 
@@ -31,28 +33,49 @@ function PhotoPicker({ photos, onChange, max, disabled = false }: PhotoPickerPro
         </span>
       </div>
 
-      <label
-        className={`mt-2 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-3 text-sm font-semibold transition ${
-          isLocked
-            ? 'pointer-events-none border-slate-200 bg-slate-50 text-slate-400'
-            : 'border-lime-300 bg-lime-50 text-lime-900 hover:bg-lime-100'
-        }`}
-      >
-        <Camera size={18} />
-        {isFull ? 'Photo limit reached' : photos.length === 0 ? 'Add photos' : 'Add more photos'}
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          className="sr-only"
-          disabled={isLocked}
-          onChange={(event) => {
-            const picked = Array.from(event.target.files ?? [])
-            onChange([...photos, ...picked].slice(0, max))
-            event.target.value = ''
+      {isFull ? (
+        <p className="mt-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-semibold text-slate-400">
+          Photo limit reached
+        </p>
+      ) : (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={isLocked}
+            onClick={() => setIsCameraOpen(true)}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-lime-300 bg-lime-50 px-2 py-3 text-sm font-semibold text-lime-900 hover:bg-lime-100 disabled:opacity-50"
+          >
+            <Camera size={18} />
+            Take photo
+          </button>
+          <label className={`flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-lime-300 bg-lime-50 px-2 py-3 text-sm font-semibold text-lime-900 hover:bg-lime-100 ${isLocked ? 'pointer-events-none opacity-50' : ''}`}>
+            <Images size={18} />
+            Gallery
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              disabled={isLocked}
+              onChange={(event) => {
+                const picked = Array.from(event.target.files ?? [])
+                onChange([...photos, ...picked].slice(0, max))
+                event.target.value = ''
+              }}
+            />
+          </label>
+        </div>
+      )}
+
+      {isCameraOpen && (
+        <CameraCapture
+          onClose={() => setIsCameraOpen(false)}
+          onPhoto={(photo) => {
+            setIsCameraOpen(false)
+            onChange([...photos, photo].slice(0, max))
           }}
         />
-      </label>
+      )}
 
       {photos.length > 0 && (
         <ul className="mt-3 grid grid-cols-4 gap-2">

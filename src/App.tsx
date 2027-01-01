@@ -8,6 +8,7 @@ import Reports from './Reports'
 import LoadingSkeleton from './LoadingSkeleton'
 import PhotoGrid from './PhotoGrid'
 import PhotoPicker from './PhotoPicker'
+import CameraCapture from './CameraCapture'
 import WorkspaceChooser from './WorkspaceChooser'
 import DashboardHome, { type ActivityItem } from './DashboardHome'
 import BottomNav, { type SheetAction } from './BottomNav'
@@ -657,7 +658,7 @@ function App() {
   const [updateType, setUpdateType] = useState('progress')
     const [updateProjectId, setUpdateProjectId] = useState('')
   const [updatePhotos, setUpdatePhotos] = useState<File[]>([])
-  const cameraInput = useRef<HTMLInputElement>(null)
+  const [isCameraOpen, setIsCameraOpen] = useState(false)
 
   const [crewMembers, setCrewMembers] = useState<CrewMember[]>([])
   const [equipment, setEquipment] = useState<EquipmentRecord[]>([])
@@ -2544,7 +2545,7 @@ function App() {
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
     .slice(0, 5)
   const addActions: SheetAction[] = []
-  if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Take a site photo', Icon: 'camera', onSelect: () => cameraInput.current?.click() })
+  if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Take a site photo', Icon: 'camera', onSelect: () => setIsCameraOpen(true) })
   if (canEditTasks && projects.length > 0) addActions.push({ label: 'New task', Icon: 'task', onSelect: openTaskForm })
   if (canWriteSiteUpdates && projects.length > 0) addActions.push({ label: 'Site update', Icon: 'update', onSelect: openUpdateForm })
   if (canManageWorkspace) {
@@ -4500,19 +4501,15 @@ equipment={equipment}
         </div>
       )}
 
-      <input
-        ref={cameraInput}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        aria-label="Take a site photo"
-        className="hidden"
-        onChange={(event) => {
-          const photo = event.target.files?.[0]
-          event.target.value = ''
-          if (photo) startPhotoUpdate(photo)
-        }}
-      />
+      {isCameraOpen && (
+        <CameraCapture
+          onClose={() => setIsCameraOpen(false)}
+          onPhoto={(photo) => {
+            setIsCameraOpen(false)
+            startPhotoUpdate(photo)
+          }}
+        />
+      )}
 
       {isUpdateOpen && (
         <div
